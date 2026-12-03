@@ -1,4 +1,5 @@
-const { app, BrowserWindow, Tray, Menu, globalShortcut, clipboard, ipcMain, nativeImage, dialog, Notification } = require('electron');
+const { app, BrowserWindow, Tray, Menu, globalShortcut, clipboard, ipcMain, nativeImage, Notification } = require('electron');
+const https = require('https');
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -11,15 +12,16 @@ const icon = () => nativeImage.createFromPath(path.join(__dirname, 'icon.png'));
 // ---------- Einstellungen: welcher Kurzbefehl ----------
 // 'caret' = Taste ^, 'combo' = Strg+Umschalt+T, 'off' = keiner, null = noch nicht gefragt
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
-function loadSettings() { try { return JSON.parse(fs.readFileSync(settingsFile(), 'utf8')); } catch { return { hotkey: null }; } }
+const DEFAULTS = { hotkey: process.platform === 'win32' ? 'caret' : 'combo', autostart: true, autopaste: false, autoopen: true };
+function loadSettings() { try { return { ...DEFAULTS, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }; } catch { return { ...DEFAULTS }; } }
 function saveSettings(s) { try { fs.writeFileSync(settingsFile(), JSON.stringify(s)); } catch { /* ignorieren */ } }
-let settings = { hotkey: null };
+let settings = { ...DEFAULTS };
 
 // ---------- Fenster ----------
 function createWindow() {
   win = new BrowserWindow({
-    width: 480, height: 720, minWidth: 360, minHeight: 480, show: false,
-    title: 'Link', icon: icon(), autoHideMenuBar: true, backgroundColor: '#F6F5F1',
+    width: 460, height: 760, minWidth: 360, minHeight: 480, show: false,
+    title: 'Link', icon: icon(), autoHideMenuBar: true, backgroundColor: '#FFFFFF',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true, nodeIntegration: false, sandbox: true,
@@ -50,7 +52,93 @@ function quickSend() {
   if (t && win) win.webContents.executeJavaScript(`window.teilenPrefill && window.teilenPrefill(${JSON.stringify(t)})`).catch(() => {});
 }
 
-ipcMain.on('received', showWin);
+ipcMain.on('received', (_e, text) => {
+  if (settings.autoopen) showWin();
+  else if (Notification.isSupported()) new Notification({ title: 'Link', body: String(text || '').slice(0, 120) }).show();
+});
+ipcMain.on('live', () => { if (win && !win.isVisible()) win.showInactive(); });
+ipcMain.on('dictated', (_e, text) => {
+  if (typeof text !== 'string' || !text) return;
+  clipboard.writeText(text);
+  if (settings.autopaste && process.platform === 'win32') {
+    try {
+      spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command',
+        "Add-Type -AssemblyName System.Windows.Forms; Start-Sleep -Milliseconds 150; [System.Windows.Forms.SendKeys]::SendWait('^v')"], { windowsHide: true, stdio: 'ignore' });
+    } catch { /* ignorieren */ }
+  }
+});
+ipcMain.handle('settings:get', () => settings);
+ipcMain.handle('settings:set', (_e, patch) => {
+  const allowed = ['hotkey', 'autostart', 'autopaste', 'autoopen'];
+  for (const k of allowed) if (k in patch) settings[k] = patch[k];
+  saveSettings(settings);
+  app.setLoginItemSettings({ openAtLogin: !!settings.autostart, args: ['--hidden'] });
+  applyHotkey();
+  return settings;
+});
+
+// ---------- Konto: dasselbe vici-Konto wie in Silence (Neon Auth). Läuft hier, weil nur so der Origin-Header gesetzt werden darf. ----------
+const AUTH_HOST = 'ep-summer-rain-bauv2z21.neonauth.c-8.eu-central-1.aws.neon.tech';
+const AUTH_PATH = '/neondb/auth';
+const AUTH_ORIGIN = 'https://silence-support.vercel.app';
+const LINK_BASE = process.env.TEILEN_BASE || 'https://br-rapid-wildflower-bgysk6mq-teilen.compute.c-9.eu-central-1.aws.neon.tech';
+
+function req(host, path, method, body, headers) {
+  return new Promise((resolve, reject) => {
+    const data = body ? Buffer.from(JSON.stringify(body)) : null;
+    const r = https.request({ host, path, method, timeout: 20000, headers: { 'Content-Type': 'application/json', ...(data ? { 'Content-Length': data.length } : {}), ...headers } }, (res) => {
+      let t = ''; res.setEncoding('utf8'); res.on('data', (d) => (t += d)); res.on('end', () => resolve({ code: res.statusCode, text: t, headers: res.headers }));
+    });
+    r.on('timeout', () => r.destroy(new Error('timeout')));
+    r.on('error', reject);
+    if (data) r.write(data);
+    r.end();
+  });
+}
+const aj = (m, p, b, extra) => req(AUTH_HOST, AUTH_PATH + p, m, b, { Origin: AUTH_ORIGIN, ...extra });
+const msg = (r) => { try { const j = JSON.parse(r.text); return j.message || j.error || 'Fehler ' + r.code; } catch { return 'Fehler ' + r.code; } };
+const ok = (r) => r.code >= 200 && r.code < 300;
+function cookieOf(r, old = '') {
+  const m = new Map(old.split('; ').filter((x) => x.includes('=')).map((x) => [x.split('=')[0], x.slice(x.indexOf('=') + 1)]));
+  for (const h of r.headers['set-cookie'] || []) { const kv = h.split(';')[0]; const k = kv.split('=')[0].trim(); const v = kv.slice(kv.indexOf('=') + 1).trim(); if (v) m.set(k, v); else m.delete(k); }
+  return [...m].map(([k, v]) => k + '=' + v).join('; ');
+}
+async function finish(email, password, cookie) {
+  const jwtOf = async (c) => { if (!c) return null; const r = await aj('GET', '/get-session', null, { Cookie: c }); return ok(r) ? (r.headers['set-auth-jwt'] || null) : null; };
+  let jwt = await jwtOf(cookie);
+  if (!jwt) {
+    const r = await aj('POST', '/sign-in/email', { email, password });
+    if (!ok(r)) return { ok: false, msg: msg(r) };
+    cookie = cookieOf(r, cookie); jwt = await jwtOf(cookie);
+  }
+  if (!jwt) return { ok: false, msg: 'Die Anmeldung hat geklappt, aber keine Sitzung gestartet.' };
+  const k = await req(new URL(LINK_BASE).host, '/v1/key', 'POST', {}, { Authorization: 'Bearer ' + jwt });
+  if (!ok(k)) return { ok: false, msg: 'Link-Server nicht erreichbar. Versuche es gleich noch einmal.' };
+  try { aj('POST', '/sign-out', {}, { Cookie: cookie }).catch(() => {}); } catch { /* egal */ }
+  return { ok: true, key: JSON.parse(k.text).key, email };
+}
+async function signInNow(email, password) {
+  const r = await aj('POST', '/sign-in/email', { email, password });
+  if (ok(r)) return finish(email, password, cookieOf(r));
+  if (r.code === 403) { aj('POST', '/email-otp/send-verification-otp', { email, type: 'email-verification' }).catch(() => {}); return { ok: false, msg: 'verify' }; }
+  if (r.code === 401) return { ok: false, msg: 'E-Mail oder Passwort stimmt nicht.' };
+  return { ok: false, msg: msg(r) };
+}
+const wrapAuth = (fn) => async (_e, a) => { try { return await fn(a || {}); } catch { return { ok: false, msg: 'Keine Verbindung. Versuche es online erneut.' }; } };
+ipcMain.handle('auth:signin', wrapAuth((a) => signInNow(a.email, a.password)));
+ipcMain.handle('auth:signup', wrapAuth(async (a) => {
+  const r = await aj('POST', '/sign-up/email', { email: a.email, password: a.password, name: String(a.email).split('@')[0].slice(0, 24) || 'Nutzer' });
+  return ok(r) ? { ok: true, msg: 'verify' } : { ok: false, msg: msg(r) };
+}));
+ipcMain.handle('auth:resend', wrapAuth(async (a) => { const r = await aj('POST', '/email-otp/send-verification-otp', { email: a.email, type: a.type }); return ok(r) ? { ok: true } : { ok: false, msg: msg(r) }; }));
+ipcMain.handle('auth:verify', wrapAuth(async (a) => {
+  const r = await aj('POST', '/email-otp/verify-email', { email: a.email, otp: String(a.otp).trim() });
+  return ok(r) ? finish(a.email, a.password, cookieOf(r)) : { ok: false, msg: msg(r) };
+}));
+ipcMain.handle('auth:reset', wrapAuth(async (a) => {
+  const r = await aj('POST', '/email-otp/reset-password', { email: a.email, otp: String(a.otp).trim(), password: a.password });
+  return ok(r) ? signInNow(a.email, a.password) : { ok: false, msg: msg(r) };
+}));
 ipcMain.on('sent', () => setTimeout(() => win && win.hide(), 700));
 app.on('second-instance', showWin);
 
@@ -116,18 +204,6 @@ function applyHotkey() {
 
 function setHotkey(v) { settings.hotkey = v; saveSettings(settings); applyHotkey(); }
 
-async function askHotkey() {
-  const caretOk = process.platform === 'win32';
-  const buttons = caretOk ? ['Taste ^ nutzen', 'Strg+Umschalt+T nutzen', 'Keinen'] : ['Strg+Umschalt+T nutzen', 'Keinen'];
-  const { response } = await dialog.showMessageBox(win, {
-    type: 'question', title: 'Link', buttons, defaultId: 0, cancelId: buttons.length - 1, noLink: true,
-    message: 'Kurzbefehl zum schnellen Senden',
-    detail: 'Mit dem Kurzbefehl öffnet sich Link, die Zwischenablage steht schon im Feld, und Strg+Enter sendet.' + (caretOk ? '\n\nWenn du die Taste ^ wählst, kannst du ^ in keinem Programm mehr tippen (außer mit Umschalt, Strg oder Alt). Du kannst das jederzeit im Tray-Menü ändern.' : '\n\nDu kannst das jederzeit im Tray-Menü ändern.'),
-  });
-  const pick = caretOk ? ['caret', 'combo', 'off'][response] : ['combo', 'off'][response];
-  setHotkey(pick);
-}
-
 function buildTray() {
   if (!tray) { tray = new Tray(icon().resize({ width: 16, height: 16 })); tray.setToolTip('Link'); tray.on('click', showWin); }
   const radio = (label, v) => ({ label, type: 'radio', checked: settings.hotkey === v, click: () => setHotkey(v) });
@@ -148,11 +224,9 @@ function buildTray() {
 app.whenReady().then(async () => {
   settings = loadSettings();
   createWindow();
-  app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] });
+  app.setLoginItemSettings({ openAtLogin: !!settings.autostart, args: ['--hidden'] });
   buildTray();
-  if (settings.hotkey === null) {
-    win.once('ready-to-show', () => setTimeout(askHotkey, 500)); // nur beim ersten Start fragen
-  } else applyHotkey();
+  applyHotkey();
 });
 app.on('before-quit', () => { quitting = true; stopHook(); });
 app.on('will-quit', () => { globalShortcut.unregisterAll(); stopHook(); });

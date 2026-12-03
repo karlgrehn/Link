@@ -16,7 +16,7 @@
   "build": {
     "appId": "vici.studio.link",
     "productName": "Link",
-    "files": ["main.js", "preload.js", "app.html", "icon.png"],
+    "files": ["main.js", "preload.js", "app.html", "icon.png", "fonts/*.woff2"],
     "win": {
       "target": [{ "target": "nsis", "arch": ["x64"] }, { "target": "portable", "arch": ["x64"] }],
       "icon": "icon.png",

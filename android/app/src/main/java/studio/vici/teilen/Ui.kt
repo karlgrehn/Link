@@ -32,7 +32,7 @@ object Ui {
     class Palette(val bg: Int, val text: Int, val muted: Int, val line: Int, val accent: Int, val onAccent: Int)
 
     fun palette(c: Context): Palette {
-        return Palette(0xFFFFFFFF.toInt(), 0xFF141412.toInt(), 0xFF6B6A63.toInt(), 0xFFE7E5DE.toInt(), 0xFFD94F1E.toInt(), 0xFFFFFFFF.toInt())
+        return Palette(0xFFFFFFFF.toInt(), 0xFF141412.toInt(), 0xFF6B6A63.toInt(), 0xFFE7E5DE.toInt(), 0xFFC94818.toInt(), 0xFFFFFFFF.toInt())
     }
 
     fun dp(c: Context, v: Int): Int = (v * c.resources.displayMetrics.density).toInt()
