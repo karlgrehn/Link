@@ -1,0 +1,11 @@
+android/.gradle/
+android/build/
+android/app/build/
+server/node_modules/
+server/dist/
+server/function.zip
+server/src/html.gen.mjs
+*.iml
+local.properties
+node_modules/
+dist/

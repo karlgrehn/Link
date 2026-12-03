@@ -1,0 +1,111 @@
+import http from 'node:http';
+import { readFileSync } from 'node:fs';
+import { Readable } from 'node:stream';
+import { PGlite } from '@electric-sql/pglite';
+import { createApp } from '../src/handler.mjs';
+import * as core from '../src/core.mjs';
+
+const db = new PGlite();
+await db.exec(readFileSync(new URL('../schema.sql', import.meta.url), 'utf8'));
+const app = createApp(db, { html: '<html>x</html>', pollMs: 400 });
+const app2 = createApp(db, { html: 'x', pollMs: 400 }); // zweites Isolate, gleiche DB
+
+const server = http.createServer(async (req, res) => {
+  const ac = new AbortController();
+  res.on('close', () => ac.abort());
+  const chunks = [];
+  for await (const c of req) chunks.push(c);
+  const r = new Request('http://x' + req.url, { method: req.method, headers: req.headers, body: ['GET', 'HEAD'].includes(req.method) ? undefined : Buffer.concat(chunks), signal: ac.signal });
+  const out = await (req.headers['x-iso'] === '2' ? app2 : app).fetch(r);
+  res.writeHead(out.status, Object.fromEntries(out.headers));
+  if (out.body) Readable.fromWeb(out.body).pipe(res); else res.end();
+});
+await new Promise((r) => server.listen(0, r));
+const BASE = 'http://127.0.0.1:' + server.address().port;
+
+let fails = 0;
+const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Schlüssel
+const k = await core.generateKey();
+ok(/^([A-Z2-9]{4}-){6}[A-Z2-9]{4}$/.test(k.text), 'Schlüsselformat ' + k.text);
+const back = await core.parseKey(k.text.toLowerCase().replace(/-/g, ' '));
+ok(back && core.b64u.enc(back) === core.b64u.enc(k.bytes), 'Schlüssel parse (Kleinschreibung, Leerzeichen)');
+const typo = k.text.slice(0, 5) + (k.text[5] === 'A' ? 'B' : 'A') + k.text.slice(6);
+ok((await core.parseKey(typo)) === null, 'Tippfehler wird erkannt');
+
+const A = await core.deriveKeys(k.bytes);
+const B = await core.deriveKeys(k.bytes);
+const other = await core.deriveKeys((await core.generateKey()).bytes);
+ok(A.token === B.token && A.token.length === 43, 'gleiches Token auf beiden Geräten');
+
+// Auth
+let r = await fetch(BASE + '/v1/send', { method: 'POST', body: '{}' });
+ok(r.status === 401, 'ohne Token 401');
+r = await fetch(BASE + '/v1/stream', { headers: { Authorization: 'Bearer abc' } });
+ok(r.status === 401, 'falsches Token 401');
+
+// Streams: B (gleiches Konto), C (fremdes Konto)
+const gotB = [], gotC = [];
+const acB = new AbortController(), acC = new AbortController();
+core.readEvents(BASE, B.token, 'latest', (e) => { if (e.event !== 'hello') gotB.push(e); }, acB.signal).catch(() => {});
+core.readEvents(BASE, other.token, 'latest', (e) => { if (e.event !== 'hello') gotC.push(e); }, acC.signal).catch(() => {});
+await sleep(400);
+
+const blob = await core.encrypt(A.aes, { v: 1, t: 'text', d: 'Hallo https://example.com äöü', n: 'Pixel', ts: 1 });
+const t0 = Date.now();
+await core.sendBlob(BASE, A.token, 'deviceA0000000001', blob);
+for (let i = 0; i < 40 && gotB.length < 1; i++) await sleep(50);
+ok(gotB.length === 1, 'B empfängt (' + (Date.now() - t0) + ' ms)');
+const msg = await core.decrypt(B.aes, gotB[0].data.b);
+ok(msg.d === 'Hallo https://example.com äöü' && gotB[0].data.s === 'deviceA0000000001', 'Entschlüsselung und Sender');
+await sleep(500);
+ok(gotC.length === 0, 'fremdes Konto empfängt nichts');
+let threw = false;
+try { await core.decrypt(other.aes, gotB[0].data.b); } catch { threw = true; }
+ok(threw, 'fremder Schlüssel kann nicht entschlüsseln');
+
+// Backlog / Reconnect mit since
+const gotB2 = [];
+const acB2 = new AbortController();
+core.readEvents(BASE, B.token, '0', (e) => { if (e.event !== 'hello') gotB2.push(e); }, acB2.signal).catch(() => {});
+await sleep(600);
+ok(gotB2.length === 1, 'Backlog über since=0');
+
+
+// Cross-Isolate: Stream auf Isolate 2, Senden über Isolate 1
+const gotX = [];
+const acX = new AbortController();
+(async () => {
+  const res = await fetch(BASE + '/v1/stream?since=latest', { headers: { Authorization: 'Bearer ' + B.token, 'x-iso': '2' }, signal: acX.signal });
+  const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = '';
+  for (;;) { const { value, done } = await reader.read(); if (done) return; buf += dec.decode(value, { stream: true }); if (buf.includes('"s":"crossiso')) { gotX.push(1); } }
+})().catch(() => {});
+await sleep(400);
+await core.sendBlob(BASE, A.token, 'crossiso00000001', blob);
+for (let i = 0; i < 40 && gotX.length < 1; i++) await sleep(50);
+ok(gotX.length >= 1, 'Cross-Isolate-Zustellung über Sicherheitsnetz');
+acX.abort();
+
+// Validierung
+r = await fetch(BASE + '/v1/send', { method: 'POST', headers: { Authorization: 'Bearer ' + A.token }, body: JSON.stringify({ s: 'x', b: '<script>' }) });
+ok(r.status === 400, 'ungültiger Blob 400');
+r = await fetch(BASE + '/v1/send', { method: 'POST', headers: { Authorization: 'Bearer ' + A.token }, body: JSON.stringify({ s: 'x', b: 'A'.repeat(200001) }) });
+ok(r.status === 400, 'zu großer Blob 400');
+
+// Aufräumen auf 100
+for (let i = 0; i < 105; i++) { if (i % 50 === 0) await sleep(100); await core.sendBlob(BASE, A.token, 'd1', blob).catch(() => {}); }
+await sleep(300);
+const cnt = (await db.query('select count(*)::int as n from messages')).rows[0].n;
+ok(cnt <= 101, 'Aufbewahrung begrenzt (' + cnt + ')');
+
+// Rate-Limit
+let limited = false;
+for (let i = 0; i < 70; i++) { r = await fetch(BASE + '/v1/send', { method: 'POST', headers: { Authorization: 'Bearer ' + A.token }, body: JSON.stringify({ s: 'd', b: blob }) }); if (r.status === 429) { limited = true; break; } }
+ok(limited, 'Rate-Limit greift');
+
+acB.abort(); acC.abort(); acB2.abort();
+server.close();
+console.log(fails ? fails + ' FEHLER' : 'ALLES OK');
+process.exit(fails ? 1 : 0);

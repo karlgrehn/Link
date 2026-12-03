@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Link</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#F6F5F1; --text:#16160F; --muted:#6B6A63; --line:#E2E0D7; --accent:#D94F1E; --on-accent:#fff;
+  --r:12px;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#121211; --text:#F1F0EA; --muted:#9A998F; --line:#2A2A27; --accent:#FF7A45; --on-accent:#121211; }
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{font-family:'Hanken Grotesk',system-ui,sans-serif;font-size:16px;font-weight:400;background:var(--bg);color:var(--text);-webkit-text-size-adjust:100%}
+body{min-height:100vh;display:flex;justify-content:center}
+main{width:100%;max-width:560px;padding:24px 24px 48px;display:flex;flex-direction:column;gap:24px}
+h1{font-size:40px;font-weight:600;letter-spacing:-.02em;line-height:1.1}
+h2{font-size:24px;font-weight:600;line-height:1.2}
+p,label,small{font-size:16px;line-height:1.5}
+.muted{color:var(--muted)}
+.small{font-size:12px;color:var(--muted)}
+.row{display:flex;gap:8px;align-items:center}
+.col{display:flex;flex-direction:column;gap:16px}
+button{font:inherit;font-weight:600;min-height:48px;padding:0 24px;border-radius:var(--r);border:1px solid var(--line);background:transparent;color:var(--text);cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+button.link{border:0;padding:0 8px;color:var(--muted);font-weight:400;min-height:48px}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+textarea,input{font:inherit;width:100%;color:var(--text);background:transparent;border:1px solid var(--line);border-radius:var(--r);padding:16px}
+textarea{min-height:128px;resize:vertical}
+.key{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:24px;line-height:1.5;word-break:break-all;padding:16px;border:1px solid var(--line);border-radius:var(--r);user-select:all}
+.status{display:flex;align-items:center;gap:8px;font-size:16px;color:var(--muted)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.status.on .dot{background:var(--accent)}
+.list{display:flex;flex-direction:column}
+.item{border-top:1px solid var(--line);padding:16px 0;display:flex;flex-direction:column;gap:8px}
+.item .text{white-space:pre-wrap;word-break:break-word}
+.item .meta{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.hidden{display:none!important}
+.qr{background:#fff;padding:16px;border-radius:var(--r);width:max-content;line-height:0}
+.qr svg{width:224px;height:224px}
+dialog{margin:auto;border:1px solid var(--line);border-radius:var(--r);background:var(--bg);color:var(--text);padding:24px;width:min(520px,calc(100vw - 32px))}
+dialog::backdrop{background:rgba(0,0,0,.5)}
+dialog .text{white-space:pre-wrap;word-break:break-word;max-height:50vh;overflow:auto;margin:16px 0 24px;font-size:16px}
+</style>
+</head>
+<body>
+<main>
+  <header class="col" style="gap:8px">
+    <h1>Link</h1>
+    <div id="status" class="status hidden"><span class="dot"></span><span id="statusText"></span></div>
+  </header>
+
+  <section id="setup" class="col hidden">
+    <h2>Gerät verbinden</h2>
+    <p class="muted">Alle Geräte mit demselben Schlüssel tauschen Text und Links untereinander aus. Der Server sieht nur verschlüsselte Daten.</p>
+    <button id="gen" class="primary">Neuen Schlüssel erzeugen</button>
+    <div id="genBox" class="col hidden">
+      <div id="genQr" class="qr"></div>
+      <p class="muted">Scanne den QR-Code mit der Link-App auf dem Handy (Gerät verbinden, QR-Code scannen) oder tippe den Schlüssel ab.</p>
+      <div id="genKey" class="key"></div>
+      <p class="muted">Trag diesen Schlüssel auf jedem weiteren Gerät ein. Wer ihn kennt, liest alles mit. Speichere ihn jetzt, er wird später nur über Einstellungen angezeigt.</p>
+      <div class="row"><button id="copyGen">Kopieren</button><button id="okGen" class="primary">Weiter</button></div>
+    </div>
+    <div class="col">
+      <label for="keyIn">Vorhandenen Schlüssel eingeben</label>
+      <input id="keyIn" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX">
+      <p id="keyErr" class="muted hidden">Der Schlüssel stimmt nicht. Prüfe die Eingabe.</p>
+      <button id="join">Verbinden</button>
+    </div>
+  </section>
+
+  <section id="home" class="col hidden">
+    <textarea id="msg" placeholder="Text oder Link einfügen" aria-label="Nachricht"></textarea>
+    <div class="row"><button id="send" class="primary">An alle Geräte senden</button><span id="sendInfo" class="small"></span></div>
+    <h2>Empfangen</h2>
+    <div id="list" class="list"><p class="muted" id="empty">Noch nichts empfangen.</p></div>
+    <div class="row" style="justify-content:space-between">
+      <button id="showKey" class="link">Schlüssel anzeigen</button>
+      <button id="logout" class="link">Abmelden</button>
+    </div>
+    <div id="keyShow" class="col hidden"><div id="showQr" class="qr"></div><div id="showKeyText" class="key"></div></div>
+  </section>
+</main>
+
+<dialog id="dlg">
+  <h2>Neu empfangen</h2>
+  <div id="dlgText" class="text"></div>
+  <div class="row"><button id="dlgCopy" class="primary">Kopieren</button><button id="dlgClose">Schließen</button></div>
+</dialog>
+
+<script>/*QR*/</script>
+<script type="module">
+/*CORE*/
+function qrSvg(text) { const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 1, margin: 0, scalable: true }); }
+
+const $ = (id) => document.getElementById(id);
+const LS = 'teilen.key';
+const device = (() => { let d = localStorage.getItem('teilen.dev'); if (!d) { d = randomId(); localStorage.setItem('teilen.dev', d); } return d; })();
+const deviceName = (navigator.userAgentData && navigator.userAgentData.platform) || (/Android/.test(navigator.userAgent) ? 'Android' : /Win/.test(navigator.userAgent) ? 'Windows' : /Mac/.test(navigator.userAgent) ? 'Mac' : /Linux/.test(navigator.userAgent) ? 'Linux' : 'Browser');
+const items = [];
+let session = null;
+let loopId = 0;
+let ac = null;
+const baseTitle = 'Link';
+let unread = 0;
+
+async function copy(text, btn) {
+  try { await navigator.clipboard.writeText(text); } catch {
+    const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove();
+  }
+  if (btn) { const o = btn.textContent; btn.textContent = 'Kopiert'; setTimeout(() => (btn.textContent = o), 1200); }
+}
+
+function show(view) {
+  for (const v of ['setup', 'home']) $(v).classList.toggle('hidden', v !== view);
+  $('status').classList.toggle('hidden', view !== 'home');
+}
+
+function setStatus(s) {
+  $('status').classList.toggle('on', s === 'on');
+  $('statusText').textContent = s === 'on' ? 'Verbunden' : s === 'connecting' ? 'Verbinde' : 'Getrennt';
+}
+
+function render() {
+  $('empty').classList.toggle('hidden', items.length > 0);
+  for (const n of [...$('list').querySelectorAll('.item')]) n.remove();
+  for (const it of items) {
+    const el = document.createElement('div'); el.className = 'item';
+    const tx = document.createElement('div'); tx.className = 'text'; tx.textContent = it.d;
+    const meta = document.createElement('div'); meta.className = 'meta';
+    const who = document.createElement('span'); who.className = 'small';
+    who.textContent = `${it.n || 'Gerät'} · ${new Date(it.ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`;
+    const b = document.createElement('button'); b.textContent = 'Kopieren'; b.onclick = () => copy(it.d, b);
+    meta.append(who, b); el.append(tx, meta); $('list').append(el);
+  }
+}
+
+function onMessage(m) {
+  items.unshift(m); if (items.length > 20) items.pop();
+  render();
+  $('dlgText').textContent = m.d;
+  $('dlgCopy').onclick = () => copy(m.d, $('dlgCopy'));
+  if (!$('dlg').open) $('dlg').showModal();
+  if (window.teilenDesktop) window.teilenDesktop.received();
+  if (document.hidden) {
+    unread++; document.title = `(${unread}) ${baseTitle}`;
+    if ('Notification' in window && Notification.permission === 'granted') {
+      try { new Notification('Link', { body: m.d.slice(0, 120) }); } catch {}
+    }
+  }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { unread = 0; document.title = baseTitle; } });
+$('dlgClose').onclick = () => $('dlg').close();
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function loop(id) {
+  let since = 'latest', backoff = 1000;
+  while (id === loopId) {
+    ac = new AbortController();
+    let last = Date.now();
+    const wd = setInterval(() => { if (Date.now() - last > 60000) ac.abort(); }, 5000);
+    setStatus('connecting');
+    try {
+      await readEvents(window.TEILEN_BASE || '', session.token, since, async (ev) => {
+        if (ev.event === 'hello') { if (since === 'latest') since = ev.data.cursor; setStatus('on'); backoff = 1000; return; }
+        since = ev.id;
+        if (ev.data.s === device) return;
+        try { onMessage(await decrypt(session.aes, ev.data.b)); } catch { /* fremder/defekter Blob */ }
+      }, ac.signal, () => { last = Date.now(); });
+    } catch (e) { /* Abbruch oder Netzfehler */ }
+    clearInterval(wd);
+    if (id !== loopId) return;
+    setStatus('off');
+    await sleep(backoff);
+    backoff = Math.min(backoff * 2, 15000);
+  }
+}
+window.addEventListener('online', () => ac && ac.abort());
+
+async function start(keyBytes) {
+  session = { keyBytes, ...(await deriveKeys(keyBytes)) };
+  localStorage.setItem(LS, b64u.enc(keyBytes));
+  show('home');
+  const id = ++loopId;
+  loop(id);
+  if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
+}
+
+$('gen').onclick = async () => {
+  const k = await generateKey();
+  $('genKey').textContent = k.text;
+  $('genQr').innerHTML = qrSvg(k.text);
+  $('genBox').classList.remove('hidden');
+  $('gen').classList.add('hidden');
+  $('copyGen').onclick = () => copy(k.text, $('copyGen'));
+  $('okGen').onclick = () => start(k.bytes);
+};
+$('join').onclick = async () => {
+  const b = await parseKey($('keyIn').value);
+  $('keyErr').classList.toggle('hidden', !!b);
+  if (b) start(b);
+};
+$('keyIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('join').click(); });
+
+async function send() {
+  const text = $('msg').value.trim();
+  if (!text || !session) return;
+  $('send').disabled = true;
+  try {
+    const blob = await encrypt(session.aes, { v: 1, t: 'text', d: text, n: deviceName, ts: Date.now() });
+    await sendBlob(window.TEILEN_BASE || '', session.token, device, blob);
+    $('msg').value = ''; $('sendInfo').textContent = 'Gesendet';
+    if (window.teilenDesktop && window.teilenDesktop.sent) window.teilenDesktop.sent();
+  } catch (e) {
+    $('sendInfo').textContent = 'Senden fehlgeschlagen';
+  }
+  $('send').disabled = false;
+  setTimeout(() => ($('sendInfo').textContent = ''), 2000);
+}
+$('send').onclick = send;
+window.teilenSendText = (t) => { $('msg').value = t; return send(); };
+window.teilenPrefill = (t) => { if (!session) return; $('msg').value = t; $('msg').focus(); $('msg').select(); };
+$('msg').addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') send(); });
+
+$('showKey').onclick = async () => {
+  const el = $('keyShow');
+  if (el.classList.contains('hidden')) { const t = await keyText(session.keyBytes); $('showKeyText').textContent = t; $('showQr').innerHTML = qrSvg(t); el.classList.remove('hidden'); $('showKey').textContent = 'Schlüssel verbergen'; }
+  else { el.classList.add('hidden'); $('showKeyText').textContent = ''; $('showQr').innerHTML = ''; $('showKey').textContent = 'Schlüssel anzeigen'; }
+};
+$('logout').onclick = () => {
+  loopId++; ac && ac.abort(); localStorage.removeItem(LS); session = null; items.length = 0; render();
+  $('keyShow').classList.add('hidden'); $('genBox').classList.add('hidden'); $('gen').classList.remove('hidden');
+  show('setup');
+};
+
+(async () => {
+  const saved = localStorage.getItem(LS);
+  if (saved) { try { return await start(b64u.dec(saved)); } catch {} }
+  show('setup');
+})();
+</script>
+</body>
+</html>

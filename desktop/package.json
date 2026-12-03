@@ -1,0 +1,28 @@
+{
+  "name": "teilen",
+  "version": "1.0.0",
+  "description": "Link – Text und Links zwischen deinen Geräten",
+  "author": "vici.studios",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "33.2.1",
+    "electron-builder": "25.1.8"
+  },
+  "build": {
+    "appId": "studio.vici.link",
+    "productName": "Link",
+    "files": ["main.js", "preload.js", "app.html", "icon.png"],
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }, { "target": "portable", "arch": ["x64"] }],
+      "icon": "icon.png",
+      "artifactName": "Link-${version}-${arch}.${ext}"
+    },
+    "nsis": { "oneClick": true, "perMachine": false, "runAfterFinish": true, "deleteAppDataOnUninstall": false },
+    "portable": { "artifactName": "Link-portable.exe" }
+  }
+}
