@@ -11,7 +11,7 @@ android {
         applicationId = "vici.studio.link"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
+        versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
         versionName = "1.0"
         buildConfigField("String", "SERVER_URL", "\"https://br-rapid-wildflower-bgysk6mq-teilen.compute.c-9.eu-central-1.aws.neon.tech\"")
     }
