@@ -5,12 +5,12 @@ plugins {
 
 android {
     namespace = "studio.vici.teilen"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "vici.studio.link"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 1
         versionName = "1.0"
         buildConfigField("String", "SERVER_URL", "\"https://br-rapid-wildflower-bgysk6mq-teilen.compute.c-9.eu-central-1.aws.neon.tech\"")
