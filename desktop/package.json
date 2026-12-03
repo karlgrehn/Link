@@ -14,7 +14,7 @@
     "electron-builder": "25.1.8"
   },
   "build": {
-    "appId": "studio.vici.link",
+    "appId": "vici.studio.link",
     "productName": "Link",
     "files": ["main.js", "preload.js", "app.html", "icon.png"],
     "win": {
