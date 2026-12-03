@@ -18,7 +18,7 @@ import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.common.HybridBinarizer
 import studio.vici.teilen.Ui.add
 
-/** Scannt den QR-Code mit dem Schlüssel eines anderen Geräts. Ohne Google-Dienste (zxing-core + Camera-API). */
+/** Scannt einen Link-QR-Code (Teilen in der Nähe). Ohne Google-Dienste (zxing-core + Camera-API). */
 @Suppress("DEPRECATION")
 class ScanActivity : Activity(), TextureView.SurfaceTextureListener {
     private var camera: Camera? = null
@@ -40,7 +40,7 @@ class ScanActivity : Activity(), TextureView.SurfaceTextureListener {
             setPadding(Ui.dp(this@ScanActivity, 24), Ui.dp(this@ScanActivity, 24), Ui.dp(this@ScanActivity, 24), Ui.dp(this@ScanActivity, 24))
         }
         root.add(Ui.text(this, "QR-Code scannen", 24, bold = true))
-        root.add(Ui.text(this, "Halte die Kamera auf den QR-Code des anderen Geräts.", 16, muted = true), 8)
+        root.add(Ui.text(this, "Halte die Kamera auf den QR-Code.", 16, muted = true), 8)
         holder = FrameLayout(this)
         tv = TextureView(this)
         tv.surfaceTextureListener = this
@@ -96,9 +96,9 @@ class ScanActivity : Activity(), TextureView.SurfaceTextureListener {
                     val src = PlanarYUVLuminanceSource(data, s.width, s.height, 0, 0, s.width, s.height, false)
                     val text = reader.decodeWithState(BinaryBitmap(HybridBinarizer(src))).text
                     val m = Regex("([A-Za-z2-9]{4}-){6}[A-Za-z2-9]{4}").find(text)?.value ?: text
-                    if (Core.parseKey(m) != null) {
+                    if (Core.parseKey(m) != null || text.contains("/link/d#")) {
                         done = true
-                        setResult(RESULT_OK, Intent().putExtra("key", m))
+                        setResult(RESULT_OK, Intent().putExtra("key", if (text.contains("/link/d#")) text else m))
                         runOnUiThread { finish() }
                     }
                 } catch (e: Exception) {

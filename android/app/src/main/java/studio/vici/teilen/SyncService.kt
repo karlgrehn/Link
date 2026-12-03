@@ -150,11 +150,12 @@ class SyncService : Service() {
             Bus.set(Status.ON)
             return
         }
+        if (event == "live") return // Diktat-Vorschau ist nur für den Computer
         Store.setSince(this, j.getLong("id").toString())
         if (j.getString("s") == Store.device(this)) return
         val plain = try { JSONObject(Core.decrypt(keys.aes, j.getString("b"))) } catch (e: Exception) { return }
         val text = plain.optString("d")
-        if (text.isEmpty()) return
+        if (text.isEmpty() || plain.optString("t") == "live") return
         val item = Item(text, plain.optString("n", "Gerät"), plain.optLong("ts", System.currentTimeMillis()))
         Store.addItem(this, item)
         Bus.fire()
@@ -178,9 +179,20 @@ class SyncService : Service() {
             .setAutoCancel(true)
             .setContentIntent(pi)
             .setCategory(Notification.CATEGORY_MESSAGE)
-        if (!quiet) b.setFullScreenIntent(pi, true)
+        fun act(action: String, label: String, req: Int): Notification.Action = Notification.Action.Builder(
+            null, label,
+            PendingIntent.getBroadcast(this, req, Intent(this, ActionReceiver::class.java).setAction(action).putExtra("text", item.text), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        ).build()
+        b.addAction(act("link.COPY", "Kopieren", 10))
+        b.addAction(act("link.SAVE", "Speichern", 11))
+        if (Regex("https?://\\S+").containsMatchIn(item.text)) b.addAction(act("link.OPEN", "Öffnen", 12))
+        if (Store.flag(this, "autocopy", false)) {
+            try { (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Link", item.text)) } catch (e: Exception) { }
+        }
+        val popup = Store.flag(this, "autoopen", true)
+        if (!quiet && popup) b.setFullScreenIntent(pi, true)
         getSystemService(NotificationManager::class.java).notify(2, b.build())
-        if (!quiet && (Settings.canDrawOverlays(this) || Bus.visible)) {
+        if (!quiet && popup && (Settings.canDrawOverlays(this) || Bus.visible)) {
             try { startActivity(i) } catch (e: Exception) { }
         }
     }

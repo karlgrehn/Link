@@ -7,7 +7,7 @@ import org.json.JSONObject
 class Item(val text: String, val from: String, val ts: Long)
 
 object Store {
-    private fun p(c: Context) = c.applicationContext.getSharedPreferences("teilen", Context.MODE_PRIVATE)
+    fun p(c: Context) = c.applicationContext.getSharedPreferences("teilen", Context.MODE_PRIVATE)
 
     @Volatile private var cached: Keys? = null
 
@@ -26,8 +26,15 @@ object Store {
 
     fun clear(c: Context) {
         cached = null
-        p(c).edit().remove("key").remove("since").remove("items").apply()
+        p(c).edit().remove("key").remove("since").remove("items").remove("email").apply()
     }
+
+    fun email(c: Context): String = p(c).getString("email", "") ?: ""
+    fun setEmail(c: Context, e: String) { p(c).edit().putString("email", e).apply() }
+    fun seenIntro(c: Context): Boolean = p(c).getBoolean("intro", false)
+    fun setSeenIntro(c: Context) { p(c).edit().putBoolean("intro", true).apply() }
+    fun flag(c: Context, name: String, def: Boolean): Boolean = p(c).getBoolean("f_$name", def)
+    fun setFlag(c: Context, name: String, v: Boolean) { p(c).edit().putBoolean("f_$name", v).apply() }
 
     fun device(c: Context): String {
         val pr = p(c)

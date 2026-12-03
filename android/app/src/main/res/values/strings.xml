@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Link</string>
+    <string name="sc_send">Senden</string>
+    <string name="sc_voice">Sprechen</string>
 </resources>

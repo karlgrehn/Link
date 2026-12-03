@@ -15,6 +15,7 @@ class ShareActivity : Activity() {
     private var text = ""
     private lateinit var info: TextView
     private lateinit var sendBtn: TextView
+    private lateinit var qrBtn: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -25,7 +26,7 @@ class ShareActivity : Activity() {
         text = t
 
         if (Store.keys(this) == null) {
-            Toast.makeText(this, "Erst in Link einrichten", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Erst in Link anmelden", Toast.LENGTH_LONG).show()
             startActivity(Intent(this, MainActivity::class.java))
             finish()
             return
@@ -40,6 +41,10 @@ class ShareActivity : Activity() {
         col.add(Ui.box(this, preview), 24)
         sendBtn = Ui.button(this, "Senden", true) { send() }
         col.add(sendBtn, 24)
+        qrBtn = Ui.button(this, "Per QR-Code an jemanden in der Nähe", false) {
+            startActivity(Intent(this, QrActivity::class.java).putExtra("text", text)); finish()
+        }
+        col.add(qrBtn, 8)
         info = Ui.text(this, "", 12, muted = true)
         col.add(info, 8)
         col.add(Ui.link(this, "Abbrechen") { finish() }, 8)
@@ -47,6 +52,7 @@ class ShareActivity : Activity() {
         if (text.isEmpty()) {
             info.text = "Nur Text und Links werden unterstützt."
             sendBtn.visibility = View.GONE
+            qrBtn.visibility = View.GONE
         }
     }
 

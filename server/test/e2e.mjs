@@ -105,6 +105,19 @@ let limited = false;
 for (let i = 0; i < 70; i++) { r = await fetch(BASE + '/v1/send', { method: 'POST', headers: { Authorization: 'Bearer ' + A.token }, body: JSON.stringify({ s: 'd', b: blob }) }); if (r.status === 429) { limited = true; break; } }
 ok(limited, 'Rate-Limit greift');
 
+// Drops (Teilen in der Nähe)
+const dblob = 'A'.repeat(40);
+let rd = await fetch(BASE + '/v1/drop', { method: 'POST', body: JSON.stringify({ b: dblob }) });
+const did = (await rd.json()).id;
+ok(rd.status === 200 && /^[A-Za-z0-9_-]{16}$/.test(did) && rd.headers.get('access-control-allow-origin') === '*', 'Drop angelegt');
+rd = await fetch(BASE + '/v1/drop/' + did);
+ok((await rd.json()).b === dblob, 'Drop lesbar');
+await db.query("update drops set created_at = now() - interval '13 hours'");
+rd = await fetch(BASE + '/v1/drop/' + did);
+ok(rd.status === 404, 'Drop nach 12 h weg');
+rd = await fetch(BASE + '/v1/key', { method: 'POST' });
+ok(rd.status === 401, 'Schlüssel ohne Konto verweigert');
+
 acB.abort(); acC.abort(); acB2.abort();
 server.close();
 console.log(fails ? fails + ' FEHLER' : 'ALLES OK');

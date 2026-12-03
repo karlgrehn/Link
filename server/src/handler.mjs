@@ -1,6 +1,6 @@
 // Teilen Relay: speichert nur verschlüsselte Blobs pro Kanal und streamt sie per SSE.
 // Der Server kennt weder Schlüssel noch Klartext. Kanal = SHA-256(Zugangstoken).
-import { createHash } from 'node:crypto';
+import { createHash, createPublicKey, verify as cverify, randomBytes } from 'node:crypto';
 
 const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
 const BLOB_RE = /^[A-Za-z0-9_-]+$/;
@@ -11,6 +11,46 @@ const MAX_CLIENTS_PER_CHANNEL = 10;
 const SEND_LIMIT_PER_MIN = 60;
 const POLL_MS = 15 * 60_000; // Sicherheitsnetz für mehrere Isolates; Normalfall läuft über den Speicher (Neon-Free: Compute soll einschlafen können)
 const PING_MS = 20_000;
+const KEEP_HOURS = 12;
+const AUTH_BASE = 'https://ep-summer-rain-bauv2z21.neonauth.c-8.eu-central-1.aws.neon.tech/neondb/auth';
+const JWKS_URL = AUTH_BASE + '/.well-known/jwks.json';
+const MAX_DROP = 200_000;
+const DROP_LIMIT_PER_MIN = 20;
+const LIVE_LIMIT_PER_MIN = 600;
+const b64uDec = (s) => Buffer.from(s, 'base64url');
+let jwks = { keys: [], at: 0 };
+async function loadJwks() {
+  const r = await fetch(JWKS_URL);
+  if (!r.ok) throw new Error('jwks ' + r.status);
+  jwks = { keys: (await r.json()).keys || [], at: Date.now() };
+}
+// Prüft ein Neon-Auth-JWT (EdDSA/RS256/ES256 über JWKS) und gibt die Konto-ID (sub) zurück.
+async function jwtSub(req) {
+  const m = /^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/.exec(req.headers.get('authorization') || '');
+  if (!m) return null;
+  const [h, p, sig] = m[1].split('.');
+  let head, pay;
+  try { head = JSON.parse(b64uDec(h).toString()); pay = JSON.parse(b64uDec(p).toString()); } catch { return null; }
+  if (!pay.sub || (pay.exp && pay.exp * 1000 < Date.now())) return null;
+  const find = () => jwks.keys.find((k) => !head.kid || k.kid === head.kid);
+  if (Date.now() - jwks.at > 3_600_000 || !find()) await loadJwks();
+  const jwk = find();
+  if (!jwk) return null;
+  const key = createPublicKey({ key: jwk, format: 'jwk' });
+  const data = Buffer.from(h + '.' + p);
+  const s = b64uDec(sig);
+  const ok = head.alg === 'EdDSA' ? cverify(null, data, key, s)
+    : head.alg === 'RS256' ? cverify('sha256', data, key, s)
+    : head.alg === 'ES256' ? cverify('sha256', data, { key, dsaEncoding: 'ieee-p1363' }, s)
+    : false;
+  return ok ? String(pay.sub) : null;
+}
+const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' };
+function jsonCors(obj, status = 200) {
+  const r = json(obj, status);
+  for (const [k, v] of Object.entries(CORS)) r.headers.set(k, v);
+  return r;
+}
 
 const enc = new TextEncoder();
 
@@ -72,6 +112,48 @@ export function createApp(db, { html, pollMs = POLL_MS }) {
     }
   }
 
+  function hit(k, max) {
+    const now = Date.now();
+    const r = rate.get(k) || { n: 0, t: now };
+    if (now - r.t > 60_000) { r.n = 0; r.t = now; }
+    r.n++;
+    rate.set(k, r);
+    if (rate.size > 5000) rate.clear();
+    return r.n <= max;
+  }
+
+  async function handleKey(req) {
+    const sub = await jwtSub(req);
+    if (!sub) return json({ error: 'auth' }, 401);
+    if (!hit('k:' + sub, 30)) return json({ error: 'rate' }, 429);
+    const fresh = randomBytes(16).toString('base64url');
+    await db.query('insert into accounts (sub, key) values ($1, $2) on conflict (sub) do nothing', [sub, fresh]);
+    const r = await db.query('select key from accounts where sub = $1', [sub]);
+    return json({ key: r.rows[0].key });
+  }
+
+  async function handleDrop(req, url) {
+    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+    const ip = (req.headers.get('x-forwarded-for') || 'x').split(',')[0].trim();
+    if (req.method === 'POST') {
+      if (!hit('d:' + ip, DROP_LIMIT_PER_MIN)) return jsonCors({ error: 'rate' }, 429);
+      let body;
+      try { body = await req.json(); } catch { return jsonCors({ error: 'json' }, 400); }
+      const b = body && body.b;
+      if (typeof b !== 'string' || b.length < 20 || b.length > MAX_DROP || !BLOB_RE.test(b)) return jsonCors({ error: 'b' }, 400);
+      const id = randomBytes(12).toString('base64url');
+      await db.query('insert into drops (id, blob) values ($1, $2)', [id, b]);
+      db.query(`delete from drops where created_at < now() - interval '${KEEP_HOURS} hours'`).catch(() => {});
+      return jsonCors({ id });
+    }
+    const id = url.pathname.split('/').pop();
+    if (!/^[A-Za-z0-9_-]{16}$/.test(id)) return jsonCors({ error: 'id' }, 400);
+    if (!hit('g:' + ip, 120)) return jsonCors({ error: 'rate' }, 429);
+    const r = await db.query(`select blob, extract(epoch from created_at + interval '${KEEP_HOURS} hours')::bigint as exp from drops where id = $1 and created_at > now() - interval '${KEEP_HOURS} hours'`, [id]);
+    if (!r.rows.length) return jsonCors({ error: 'gone' }, 404);
+    return jsonCors({ b: r.rows[0].blob, exp: Number(r.rows[0].exp) });
+  }
+
   function ensureTimers() {
     if (!pollTimer) {
       pollTimer = setInterval(() => poll(), pollMs);
@@ -94,26 +176,26 @@ export function createApp(db, { html, pollMs = POLL_MS }) {
   }
 
   async function handleSend(req, channel) {
-    const now = Date.now();
-    const r = rate.get(channel) || { n: 0, t: now };
-    if (now - r.t > 60_000) { r.n = 0; r.t = now; }
-    if (++r.n > SEND_LIMIT_PER_MIN) return json({ error: 'rate' }, 429);
-    rate.set(channel, r);
-    if (rate.size > 5000) rate.clear();
-
     let body;
     try { body = await req.json(); } catch { return json({ error: 'json' }, 400); }
+    const live = body && body.l === 1;
+    if (!hit((live ? 'l:' : '') + channel, live ? LIVE_LIMIT_PER_MIN : SEND_LIMIT_PER_MIN)) return json({ error: 'rate' }, 429);
     const s = body && body.s, b = body && body.b;
     if (typeof s !== 'string' || s.length < 1 || s.length > 64 || !BLOB_RE.test(s)) return json({ error: 's' }, 400);
     if (typeof b !== 'string' || b.length < 20 || b.length > MAX_BLOB || !BLOB_RE.test(b)) return json({ error: 'b' }, 400);
 
+    if (live) {
+      // Diktat: nur an gerade verbundene Geräte, nichts wird gespeichert.
+      for (const c of [...clients]) if (c.channel === channel) push(c, `event: live\ndata: ${JSON.stringify({ s, b })}\n\n`);
+      return json({ ok: true });
+    }
     const ins = await db.query(
       'insert into messages (channel, sender, blob) values ($1, $2, $3) returning id::text as id',
       [channel, s, b],
     );
     const id = Number(ins.rows[0].id);
     db.query(
-      `delete from messages where channel = $1 and (created_at < now() - interval '24 hours'
+      `delete from messages where channel = $1 and (created_at < now() - interval '12 hours'
         or id <= coalesce((select id from messages where channel = $1 order by id desc offset $2 limit 1), 0))`,
       [channel, KEEP_PER_CHANNEL],
     ).catch((e) => console.error('[cleanup]', e && e.message));
@@ -184,6 +266,8 @@ export function createApp(db, { html, pollMs = POLL_MS }) {
           }
           return json({ ok: true });
         }
+        if (url.pathname === '/v1/key' && req.method === 'POST') return await handleKey(req);
+        if (url.pathname === '/v1/drop' || url.pathname.startsWith('/v1/drop/')) return await handleDrop(req, url);
         if (url.pathname === '/v1/send' && req.method === 'POST') {
           const ch = channelOf(req);
           return ch ? await handleSend(req, ch) : json({ error: 'auth' }, 401);

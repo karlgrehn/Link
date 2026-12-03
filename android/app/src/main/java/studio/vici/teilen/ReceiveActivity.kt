@@ -32,7 +32,7 @@ class ReceiveActivity : Activity() {
         col.add(Ui.text(this, "Von $from", 12, muted = true))
         col.add(Ui.text(this, "Neu empfangen", 24, bold = true), 8)
         col.add(Ui.box(this, Ui.text(this, text, 16)), 24)
-        col.add(Ui.button(this, "Kopieren", true) { Ui.copy(this, text) }, 24)
+        col.add(Ui.pair(this, Ui.button(this, "Kopieren", true) { Ui.copy(this, text) }, Ui.button(this, "Speichern", false) { Files.save(this, text) }), 24)
         val url = Regex("https?://\\S+").find(text)?.value
         if (url != null) {
             col.add(Ui.button(this, "Link öffnen", false) {

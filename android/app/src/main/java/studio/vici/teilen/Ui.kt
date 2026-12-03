@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.res.Configuration
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
@@ -33,9 +32,7 @@ object Ui {
     class Palette(val bg: Int, val text: Int, val muted: Int, val line: Int, val accent: Int, val onAccent: Int)
 
     fun palette(c: Context): Palette {
-        val night = (c.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-        return if (night) Palette(0xFF121211.toInt(), 0xFFF1F0EA.toInt(), 0xFF9A998F.toInt(), 0xFF2A2A27.toInt(), 0xFFFF7A45.toInt(), 0xFF121211.toInt())
-        else Palette(0xFFF6F5F1.toInt(), 0xFF16160F.toInt(), 0xFF6B6A63.toInt(), 0xFFE2E0D7.toInt(), 0xFFD94F1E.toInt(), 0xFFFFFFFF.toInt())
+        return Palette(0xFFFFFFFF.toInt(), 0xFF141412.toInt(), 0xFF6B6A63.toInt(), 0xFFE7E5DE.toInt(), 0xFFD94F1E.toInt(), 0xFFFFFFFF.toInt())
     }
 
     fun dp(c: Context, v: Int): Int = (v * c.resources.displayMetrics.density).toInt()
@@ -55,8 +52,7 @@ object Ui {
         a.window.decorView.setBackgroundColor(p.bg)
         a.window.statusBarColor = p.bg
         a.window.navigationBarColor = p.bg
-        val dark = p.bg == 0xFF121211.toInt()
-        if (!dark) {
+        run {
             var f = a.window.decorView.systemUiVisibility
             f = f or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
             if (Build.VERSION.SDK_INT >= 26) f = f or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
@@ -111,7 +107,7 @@ object Ui {
         }
     }
 
-    fun field(c: Context, hint: String, lines: Int, caps: Boolean = false): EditText {
+    fun field(c: Context, hint: String, lines: Int, caps: Boolean = false, kind: String = "text"): EditText {
         val p = palette(c)
         val bg = GradientDrawable().apply { cornerRadius = dp(c, 12).toFloat(); setColor(0); setStroke(dp(c, 1), p.line) }
         return EditText(c).apply {
@@ -127,8 +123,13 @@ object Ui {
                 minLines = lines
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             } else {
-                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or
-                    (if (caps) InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS else 0)
+                inputType = when (kind) {
+                    "password" -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                    "email" -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+                    "number" -> InputType.TYPE_CLASS_NUMBER
+                    else -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or
+                        (if (caps) InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS else 0)
+                }
             }
         }
     }
@@ -144,7 +145,7 @@ object Ui {
     }
 
     /** QR-Code (schwarz auf weiß, damit jeder Scanner ihn liest) in weißem Rahmen. */
-    fun qr(c: Context, content: String): View {
+    fun qr(c: Context, content: String, size: Int = 224): View {
         val hints = mapOf(EncodeHintType.MARGIN to 0, EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M)
         val m = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, 0, 0, hints)
         val scale = 10
@@ -161,7 +162,7 @@ object Ui {
         val frame = LinearLayout(c).apply {
             setBackgroundColor(Color.WHITE)
             setPadding(dp(c, 16), dp(c, 16), dp(c, 16), dp(c, 16))
-            addView(img, LinearLayout.LayoutParams(dp(c, 224), dp(c, 224)))
+            addView(img, LinearLayout.LayoutParams(dp(c, size), dp(c, size)))
         }
         return LinearLayout(c).apply { addView(frame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)) }
     }
@@ -187,6 +188,13 @@ object Ui {
         else LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         lp.topMargin = dp(context, top)
         addView(v, lp)
+    }
+
+    /** Zwei Elemente nebeneinander, gleich breit. */
+    fun pair(c: Context, a: View, b: View): View = LinearLayout(c).apply {
+        orientation = LinearLayout.HORIZONTAL
+        addView(a, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(c, 4) })
+        addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(c, 4) })
     }
 
     fun copy(c: Context, s: String) {

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="send" android:enabled="true" android:icon="@drawable/ic_stat" android:shortcutShortLabel="@string/sc_send">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="vici.studio.link" android:targetClass="studio.vici.teilen.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="voice" android:enabled="true" android:icon="@drawable/ic_stat" android:shortcutShortLabel="@string/sc_voice">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="vici.studio.link" android:targetClass="studio.vici.teilen.VoiceActivity" />
+    </shortcut>
+</shortcuts>
