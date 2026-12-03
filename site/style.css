@@ -15,14 +15,15 @@ header.top{display:flex;align-items:center;justify-content:space-between;gap:16p
 .top nav a{display:inline-flex;align-items:center;min-height:48px;padding:0 12px;color:var(--muted);text-decoration:none}
 .top nav a:hover{color:var(--text)}
 /* Knöpfe */
-.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 24px;border-radius:var(--r);font-weight:600;text-decoration:none;border:1px solid var(--line);background:transparent;color:var(--text);font-family:inherit;font-size:16px;cursor:pointer}
-.btn:hover{border-color:var(--text)}
-.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
-.btn.primary:hover{filter:brightness(.93)}
-.btn.off{color:var(--muted);cursor:default;background:var(--pale);border-color:var(--pale)}
-.btn.off:hover{border-color:var(--pale)}
-.btn.light{background:#fff;border-color:#fff;color:var(--block)}
-.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:32px}
+.btn{display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:0;border:0;background:none;color:var(--text);font:inherit;font-weight:600;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:6px;text-decoration-color:var(--line);cursor:pointer}
+.btn::after{content:'\2192';font-weight:400;color:var(--accent);display:inline-block}
+.btn:hover{text-decoration-color:var(--accent)}
+.btn.primary{color:var(--accent);text-decoration-color:var(--accent)}
+.btn.off{color:var(--muted);cursor:default;text-decoration:none}
+.btn.off::after{content:none}
+.top nav .btn{padding:0 12px;color:var(--text)}
+.top nav .btn::after{content:none}
+.btns{display:flex;flex-wrap:wrap;gap:8px 32px;margin-top:32px}
 /* Hero */
 .hero{position:relative;overflow:hidden;padding:64px 0 96px}
 .caret{position:absolute;right:-6%;top:-6%;width:62%;max-width:760px;height:auto;color:var(--accent);opacity:.07;pointer-events:none}
@@ -119,3 +120,18 @@ footer nav{display:flex;gap:24px;flex-wrap:wrap}
 .mb40{margin-bottom:40px}.mb32{margin-bottom:32px}.mt24{margin-top:24px}
 .note{font-size:14px;color:var(--muted);margin-top:16px}
 .faq{padding-bottom:96px}
+
+.brand img{display:block;height:34px;width:auto}
+.devices{background:var(--pale);border-radius:20px;overflow:hidden;padding:56px 32px 0;min-height:480px;gap:20px}
+.phone{border-bottom:0;border-radius:32px 32px 0 0;margin-bottom:0;box-shadow:0 24px 60px -20px rgba(20,20,18,.3)}
+.phone .scr{border-bottom:0;border-radius:20px 20px 0 0}
+.pc{margin-bottom:0;border-bottom:0;border-radius:14px 14px 0 0}
+.pc .body{min-height:230px}
+.fake{min-height:32px;border-radius:6px;background:var(--pale);color:var(--text);font-weight:400;font-size:13px;border:1px solid var(--line);justify-content:flex-start;padding:0 10px}
+.fake.q{background:transparent;color:var(--muted)}
+.fake:first-child:not(.q){color:var(--accent)}
+.devices .fake{background:#fff}
+.recv .row{display:flex;gap:32px}
+.recv .row .btn{border:0}
+.fake{padding:0 8px;font-size:12px}
+.keycap.wide{border:0;box-shadow:none;background:none;font:400 14px 'Hanken Grotesk',sans-serif;color:var(--muted);height:auto;width:auto;padding:0}
