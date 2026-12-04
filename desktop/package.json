@@ -63,5 +63,6 @@
       "category": "Utility",
       "artifactName": "Link-${version}-linux-${arch}.${ext}"
     }
-  }
+  },
+  "homepage": "https://vici-studios.vercel.app/downloads.html"
 }
