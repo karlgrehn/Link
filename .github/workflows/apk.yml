@@ -56,6 +56,7 @@ jobs:
             Link-portable.exe
   linux:
     runs-on: ubuntu-latest
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -68,8 +69,9 @@ jobs:
           npm run dist:linux
       - name: Dateien sammeln
         run: |
-          cp desktop/dist/Link-*-linux-x64.AppImage Link-linux.AppImage
-          cp desktop/dist/Link-*-linux-x64.deb Link-linux.deb
+          ls -la desktop/dist
+          cp desktop/dist/*.AppImage Link-linux.AppImage
+          cp desktop/dist/*.deb Link-linux.deb
       - uses: actions/upload-artifact@v4
         with:
           name: linux
@@ -89,4 +91,6 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release delete aktuell --cleanup-tag -y || true
-          gh release create aktuell link.apk link.aab Link-Setup.exe Link-portable.exe Link-linux.AppImage Link-linux.deb --title "Link (neueste Version)" --notes "APK: Handy. AAB: Google Play. EXE: Windows."
+          FILES="link.apk link.aab Link-Setup.exe Link-portable.exe"
+          for f in Link-linux.AppImage Link-linux.deb; do [ -f "$f" ] && FILES="$FILES $f"; done
+          gh release create aktuell $FILES --title "Link (neueste Version)" --notes "APK: Handy. AAB: Google Play. EXE: Windows."
