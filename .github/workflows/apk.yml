@@ -54,8 +54,30 @@ jobs:
           path: |
             Link-Setup.exe
             Link-portable.exe
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: AppImage und deb bauen
+        working-directory: desktop
+        run: |
+          npm install --no-audit --no-fund
+          npm run dist:linux
+      - name: Dateien sammeln
+        run: |
+          cp desktop/dist/Link-*-linux-x64.AppImage Link-linux.AppImage
+          cp desktop/dist/Link-*-linux-x64.deb Link-linux.deb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: |
+            Link-linux.AppImage
+            Link-linux.deb
   release:
-    needs: [android, windows]
+    needs: [android, windows, linux]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -67,4 +89,4 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release delete aktuell --cleanup-tag -y || true
-          gh release create aktuell link.apk link.aab Link-Setup.exe Link-portable.exe --title "Link (neueste Version)" --notes "APK: Handy. AAB: Google Play. EXE: Windows."
+          gh release create aktuell link.apk link.aab Link-Setup.exe Link-portable.exe Link-linux.AppImage Link-linux.deb --title "Link (neueste Version)" --notes "APK: Handy. AAB: Google Play. EXE: Windows."

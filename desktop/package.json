@@ -2,12 +2,16 @@
   "name": "teilen",
   "version": "1.0.0",
   "description": "Link – Text und Links zwischen deinen Geräten",
-  "author": "vici.studios",
+  "author": {
+    "name": "vici.studios",
+    "email": "karl.grehnall@gmail.com"
+  },
   "main": "main.js",
   "private": true,
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win --x64 --publish never"
+    "dist": "electron-builder --win --x64 --publish never",
+    "dist:linux": "electron-builder --linux AppImage deb --x64 --publish never"
   },
   "devDependencies": {
     "electron": "33.2.1",
@@ -16,13 +20,48 @@
   "build": {
     "appId": "vici.studio.link",
     "productName": "Link",
-    "files": ["main.js", "preload.js", "app.html", "icon.png", "fonts/*.woff2"],
+    "files": [
+      "main.js",
+      "preload.js",
+      "app.html",
+      "icon.png",
+      "fonts/*.woff2"
+    ],
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64"] }, { "target": "portable", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "icon": "icon.png",
       "artifactName": "Link-${version}-${arch}.${ext}"
     },
-    "nsis": { "oneClick": true, "perMachine": false, "runAfterFinish": true, "deleteAppDataOnUninstall": false },
-    "portable": { "artifactName": "Link-portable.exe" }
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false
+    },
+    "portable": {
+      "artifactName": "Link-portable.exe"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "icon": "icon.png",
+      "category": "Utility",
+      "artifactName": "Link-${version}-linux-${arch}.${ext}"
+    }
   }
 }
