@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, globalShortcut, clipboard, ipcMain, nativeImage, Notification } = require('electron');
+const { app, BrowserWindow, Tray, Menu, globalShortcut, clipboard, ipcMain, nativeImage, Notification, screen, shell } = require('electron');
 const https = require('https');
 const { spawn } = require('child_process');
 const fs = require('fs');
@@ -15,7 +15,7 @@ function notify(title, body) { if (Notification.isSupported()) new Notification(
 // 'caret' = Taste ^, 'combo' = Strg+Umschalt+T, 'off' = keiner, null = noch nicht gefragt
 // teamHotkey: 'super' = Windows-/Cmd-Taste + Umschalt + C/V, 'arrows' = Pfeil hoch/runter, 'off' = keiner
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
-const DEFAULTS = { hotkey: process.platform === 'win32' ? 'caret' : 'combo', teamHotkey: 'super', autostart: true, autopaste: false, autoopen: true };
+const DEFAULTS = { hotkey: process.platform === 'win32' ? 'caret' : 'combo', teamHotkey: 'super', teamEnabled: true, notifyPopup: true, autostart: true, autopaste: false, autoopen: true };
 function loadSettings() { try { return { ...DEFAULTS, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }; } catch { return { ...DEFAULTS }; } }
 function saveSettings(s) { try { fs.writeFileSync(settingsFile(), JSON.stringify(s)); } catch { /* ignorieren */ } }
 let settings = { ...DEFAULTS };
@@ -55,12 +55,15 @@ function quickSend() {
   if (t && win) win.webContents.executeJavaScript(`window.teilenPrefill && window.teilenPrefill(${JSON.stringify(t)})`).catch(() => {});
 }
 
-ipcMain.on('received', (_e, text) => {
-  lastTeamText = String(text || '');
+ipcMain.on('received', (_e, payload) => {
+  const text = String((payload && payload.text) ?? payload ?? '');
+  const ts = payload && payload.ts;
+  lastTeamText = text;
   if (settings.autoopen) showWin();
-  else if (Notification.isSupported()) new Notification({ title: 'Link', body: String(text || '').slice(0, 120) }).show();
+  else popup(text, { discardId: ts || null });
 });
 ipcMain.on('live', () => { if (win && !win.isVisible()) win.showInactive(); });
+ipcMain.on('open-privacy', () => { shell.openExternal('https://vici-studios.vercel.app/datenschutz.html'); });
 ipcMain.on('dictated', (_e, text) => {
   if (typeof text !== 'string' || !text) return;
   clipboard.writeText(text);
@@ -73,7 +76,7 @@ ipcMain.on('dictated', (_e, text) => {
 });
 ipcMain.handle('settings:get', () => settings);
 ipcMain.handle('settings:set', (_e, patch) => {
-  const allowed = ['hotkey', 'teamHotkey', 'autostart', 'autopaste', 'autoopen'];
+  const allowed = ['hotkey', 'teamHotkey', 'teamEnabled', 'notifyPopup', 'autostart', 'autopaste', 'autoopen'];
   for (const k of allowed) if (k in patch) settings[k] = patch[k];
   saveSettings(settings);
   app.setLoginItemSettings({ openAtLogin: !!settings.autostart, args: ['--hidden'] });
@@ -196,6 +199,56 @@ function startHook() {
   } catch { hook = null; return false; }
 }
 
+// ---------- Eigenes Pop-up: kommt knapp unter dem Bildschirmrand hervor und wieder zurück,
+// kein Betriebssystem-Hinweis, kein Ton. Mit eigener Mülltonne zum sofortigen Verwerfen. ----------
+let popupWin = null, popupTimer = null;
+function clearPopupTimer() { if (popupTimer) { clearInterval(popupTimer); clearTimeout(popupTimer); popupTimer = null; } }
+function closePopup() { clearPopupTimer(); if (popupWin) { try { popupWin.close(); } catch { /* schon zu */ } popupWin = null; } }
+function animateY(w, from, to, ms, done) {
+  const steps = 14, dt = Math.max(1, Math.round(ms / steps));
+  const b = w.getBounds();
+  let i = 0;
+  return setInterval(() => {
+    i++;
+    const y = Math.round(from + (to - from) * (i / steps));
+    try { w.setBounds({ x: b.x, y, width: b.width, height: b.height }); } catch { /* Fenster schon weg */ }
+    if (i >= steps) { clearInterval(popupTimer); popupTimer = null; done && done(); }
+  }, dt);
+}
+function popup(text, { discardId = null } = {}) {
+  if (settings.notifyPopup === false || !text) return;
+  closePopup();
+  const area = screen.getPrimaryDisplay().workArea;
+  const width = 360, height = 76;
+  const x = Math.round(area.x + (area.width - width) / 2);
+  const topY = area.y, startY = area.y - height - 8;
+  popupWin = new BrowserWindow({
+    width, height, x, y: startY, frame: false, resizable: false, movable: false, minimizable: false,
+    maximizable: false, alwaysOnTop: true, skipTaskbar: true, show: false, transparent: true, hasShadow: false,
+    focusable: false,
+    webPreferences: { preload: path.join(__dirname, 'popup-preload.js'), contextIsolation: true, sandbox: true },
+  });
+  popupWin.setAlwaysOnTop(true, 'screen-saver');
+  popupWin.loadFile(path.join(__dirname, 'popup.html'));
+  const w = popupWin;
+  w.once('ready-to-show', () => {
+    if (w !== popupWin) return; // zwischenzeitlich schon ersetzt
+    w.webContents.send('popup:text', text.slice(0, 160));
+    w.show();
+    popupTimer = animateY(w, startY, topY, 200, () => {
+      popupTimer = setTimeout(() => {
+        if (w !== popupWin) return;
+        popupTimer = animateY(w, topY, startY, 200, () => closePopup());
+      }, 4000);
+    });
+  });
+  ipcMain.removeAllListeners('popup:trash');
+  ipcMain.once('popup:trash', () => {
+    closePopup();
+    if (discardId && win) win.webContents.send('team:discard', discardId);
+  });
+}
+
 // ---------- Team-Tasten: Kopieren/Einfügen direkt aus/in das gerade fokussierte Programm ----------
 // Kopieren: löst Strg+C (bzw. Cmd+C) im zuvor fokussierten Programm aus, liest danach die
 // Zwischenablage, sendet den Inhalt, und schreibt sofort wieder zurück, was vorher darin stand.
@@ -235,16 +288,16 @@ async function teamCopy() {
   await sleep(150);
   const after = clipboard.readText();
   clipboard.writeText(before); // eigene Zwischenablage sofort wiederherstellen
-  if (process.platform !== 'win32' && process.platform !== 'darwin') { notify('Link', 'Team-Kopieren ist auf Linux noch nicht möglich.'); return; }
-  if (!after || after === before) { notify('Link', 'Nichts ausgewählt.'); return; }
+  if (process.platform !== 'win32' && process.platform !== 'darwin') { popup('Team-Kopieren ist auf Linux noch nicht möglich.'); return; }
+  if (!after || after === before) { popup('Nichts ausgewählt.'); return; }
   try {
     const ok = await win.webContents.executeJavaScript(`window.teilenTeamCopy && window.teilenTeamCopy(${JSON.stringify(after)})`);
-    notify('Link', ok ? 'An Team gesendet.' : 'Senden fehlgeschlagen. Bist du angemeldet?');
-  } catch { notify('Link', 'Senden fehlgeschlagen.'); }
+    popup(ok ? 'An Team gesendet.' : 'Senden fehlgeschlagen. Bist du angemeldet?');
+  } catch { popup('Senden fehlgeschlagen.'); }
 }
 async function teamPaste() {
-  if (process.platform !== 'win32' && process.platform !== 'darwin') { notify('Link', 'Team-Einfügen ist auf Linux noch nicht möglich.'); return; }
-  if (!lastTeamText) { notify('Link', 'Noch nichts vom Team erhalten.'); return; }
+  if (process.platform !== 'win32' && process.platform !== 'darwin') { popup('Team-Einfügen ist auf Linux noch nicht möglich.'); return; }
+  if (!lastTeamText) { popup('Noch nichts vom Team erhalten.'); return; }
   const before = clipboard.readText();
   clipboard.writeText(lastTeamText);
   await simulatePaste();
@@ -260,9 +313,9 @@ function applyHotkey() {
   else if (settings.hotkey === 'combo') ok = globalShortcut.register('CommandOrControl+Shift+T', quickSend);
   if (!ok && Notification.isSupported()) new Notification({ title: 'Link', body: 'Der Kurzbefehl konnte nicht aktiviert werden.' }).show();
   let teamOk = true;
-  if (settings.teamHotkey === 'super') {
+  if (settings.teamEnabled !== false && settings.teamHotkey === 'super') {
     teamOk = globalShortcut.register('Super+Shift+C', teamCopy) && globalShortcut.register('Super+Shift+V', teamPaste);
-  } else if (settings.teamHotkey === 'arrows') {
+  } else if (settings.teamEnabled !== false && settings.teamHotkey === 'arrows') {
     teamOk = globalShortcut.register('Up', teamCopy) && globalShortcut.register('Down', teamPaste);
   }
   if (!teamOk && Notification.isSupported()) new Notification({ title: 'Link', body: 'Die Team-Tasten konnten nicht aktiviert werden.' }).show();

@@ -40,6 +40,14 @@ textarea{min-height:120px;resize:vertical}
 .qr svg{width:224px;height:224px}
 .live{border:1px solid var(--accent);border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:8px}
 .live .text{font-size:24px;line-height:1.3;white-space:pre-wrap;word-break:break-word}
+.card{border:1px solid var(--line);border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:12px}
+.cardHead{display:flex;justify-content:space-between;align-items:center;gap:8px}
+button.tag{font-size:12px;font-weight:600;color:var(--accent);background:transparent;border:0;padding:0;min-height:auto;flex:none}
+button.tag:hover{text-decoration:underline;border-color:transparent}
+button.iconbtn{border:0;background:transparent;min-height:auto;padding:4px;color:var(--muted);flex:none}
+button.iconbtn:hover{color:var(--accent);border-color:transparent}
+button.iconbtn svg{width:18px;height:18px;display:block}
+.clip{line-height:1.5;white-space:pre-wrap;word-break:break-word;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;min-height:24px}
 .tog{display:flex;justify-content:space-between;align-items:center;min-height:56px;border-top:1px solid var(--line);cursor:pointer;gap:16px}
 .tog b{font-weight:600;color:var(--accent)}.tog span.off{color:var(--muted)}
 .mono{font-family:'IBM Plex Mono',ui-monospace,monospace}
@@ -87,10 +95,30 @@ dialog .text{white-space:pre-wrap;word-break:break-word;max-height:50vh;overflow
   <section id="home" class="col hidden">
     <p class="muted">Melde dich am Handy mit demselben Konto an. Dann sind beide Geräte verbunden.</p>
     <div id="liveBox" class="live hidden"><span class="small" id="liveTitle">Diktat vom Handy</span><div id="liveText" class="text"></div></div>
-    <textarea id="msg" placeholder="Text oder Link einfügen" aria-label="Nachricht"></textarea>
-    <div class="row"><button id="send" class="primary">An alle Geräte senden</button><button id="qrBtn">QR-Code</button></div>
-    <span id="sendInfo" class="small"></span>
-    <div id="qrBox" class="col hidden"><div id="qrImg" class="qr"></div><p class="muted">Die andere Person scannt den Code mit der Kamera. Gültig für 12 Stunden.</p><button id="qrCopy" class="link">Adresse kopieren</button></div>
+
+    <div class="card" id="teamCard">
+      <div class="cardHead">
+        <button class="tag" id="teamTag" title="Tastenkombination ändern">Team-Teilen</button>
+        <button class="iconbtn" id="teamClear" aria-label="Inhalt löschen" title="Inhalt löschen">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m2 0-.8 12.1A2 2 0 0 1 14.2 21H9.8a2 2 0 0 1-2-1.9L7 7"/><path d="M10 11v6M14 11v6"/></svg>
+        </button>
+      </div>
+      <div class="clip" id="teamClip"><span class="muted">Noch nichts kopiert.</span></div>
+    </div>
+
+    <div class="card" id="sendCard">
+      <div class="cardHead">
+        <button class="tag" id="sendTag" title="Tastenkombination ändern">Direkt senden</button>
+        <button class="iconbtn" id="sendClear" aria-label="Text löschen" title="Text löschen">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m2 0-.8 12.1A2 2 0 0 1 14.2 21H9.8a2 2 0 0 1-2-1.9L7 7"/><path d="M10 11v6M14 11v6"/></svg>
+        </button>
+      </div>
+      <textarea id="msg" placeholder="Text oder Link einfügen" aria-label="Nachricht"></textarea>
+      <div class="row"><button id="send" class="primary">An alle Geräte senden</button><button id="qrBtn">QR-Code</button></div>
+      <span id="sendInfo" class="small"></span>
+      <div id="qrBox" class="col hidden"><div id="qrImg" class="qr"></div><p class="muted">Die andere Person scannt den Code mit der Kamera. Gültig für 12 Stunden.</p><button id="qrCopy" class="link">Adresse kopieren</button></div>
+    </div>
+
     <h2>Empfangen</h2>
     <div id="list"><p class="muted" id="empty">Noch nichts empfangen.</p></div>
     <button id="toSettings" class="link">Einstellungen</button>
@@ -99,21 +127,30 @@ dialog .text{white-space:pre-wrap;word-break:break-word;max-height:50vh;overflow
   <section id="settings" class="col hidden">
     <h2>Einstellungen</h2>
     <div class="col" style="gap:8px"><b>Konto</b><p class="muted" id="acc"></p></div>
-    <div class="col" style="gap:0"><b style="margin-bottom:8px">Kurzbefehl</b>
+    <div class="col" style="gap:0"><b id="hkHeading" style="margin-bottom:8px">Kurzbefehl</b>
       <div class="tog" data-hk="caret"><span>Taste ^</span><span class="off">Aus</span></div>
       <div class="tog" data-hk="combo"><span>Strg+Umschalt+T</span><span class="off">Aus</span></div>
       <div class="tog" data-hk="off"><span>Keiner</span><span class="off">Aus</span></div>
       <p class="small" style="margin-top:8px">Der Kurzbefehl öffnet Link. Die Zwischenablage steht schon im Feld, Strg+Enter sendet. Mit der Taste ^ kannst du in keinem Programm mehr ^ tippen (außer mit Umschalt, Strg oder Alt).</p></div>
-    <div class="col" style="gap:0"><b style="margin-bottom:8px">Team-Tasten</b>
+    <div class="col" style="gap:0"><b id="tkHeading" style="margin-bottom:8px">Team-Teilen</b>
+      <div class="tog" data-flag="teamEnabled"><span>Team-Teilen aktivieren</span><span class="off">Aus</span></div>
+      <div class="col" id="tkGroup" style="gap:0">
       <div class="tog" data-tk="super"><span>Windows-/Cmd-Taste + Umschalt + C bzw. V</span><span class="off">Aus</span></div>
       <div class="tog" data-tk="arrows"><span>Pfeil hoch / Pfeil runter</span><span class="off">Aus</span></div>
       <div class="tog" data-tk="off"><span>Keiner</span><span class="off">Aus</span></div>
-      <p class="small" style="margin-top:8px">Kopieren schickt die gerade markierte Stelle direkt ans Team, Einfügen setzt den letzten Team-Inhalt an der Schreibmarke ein. Deine eigene Zwischenablage bleibt danach unverändert. Bei „Pfeil hoch/runter" kannst du diese Tasten in keinem Programm mehr normal benutzen (Listen, Spiele, Formulare) – wähle das nur, wenn dich das nicht stört.</p></div>
+      <p class="small" style="margin-top:8px">Kopieren schickt die gerade markierte Stelle direkt ans Team, Einfügen setzt den letzten Team-Inhalt an der Schreibmarke ein. Deine eigene Zwischenablage bleibt danach unverändert. Bei „Pfeil hoch/runter" kannst du diese Tasten in keinem Programm mehr normal benutzen (Listen, Spiele, Formulare) – wähle das nur, wenn dich das nicht stört.</p>
+      </div></div>
     <div class="col" style="gap:0"><b style="margin-bottom:8px">Empfang</b>
       <div class="tog" data-flag="autoopen"><span>Fenster bei neuen Daten öffnen</span><span class="off">Aus</span></div>
+      <div class="tog" data-flag="notifyPopup"><span>Pop-up-Benachrichtigungen</span><span class="off">Aus</span></div>
       <div class="tog" data-flag="autopaste"><span>Diktat automatisch einfügen (Strg+V)</span><span class="off">Aus</span></div>
       <div class="tog" data-flag="autostart"><span>Mit Windows starten</span><span class="off">Aus</span></div>
-      <p class="small" style="margin-top:8px">Diktate werden immer in die Zwischenablage kopiert. Alles, was du sendest, liegt höchstens 12 Stunden verschlüsselt auf dem Server.</p></div>
+      <p class="small" style="margin-top:8px">Das Pop-up erscheint kurz oben am Bildschirm und verschwindet von selbst wieder, ohne Ton. Es erscheint nur, wenn sich das Fenster nicht automatisch öffnet. Diktate werden immer in die Zwischenablage kopiert.</p></div>
+    <div class="col" style="gap:8px"><b>Datenschutz</b>
+      <p class="small">Jede Nachricht liegt höchstens 12 Stunden verschlüsselt auf dem Server und wird danach automatisch gelöscht. Lesbar ist sie für jedes Gerät mit demselben vici-Konto.</p>
+      <button id="wipeNow">Alle gespeicherten Nachrichten jetzt löschen</button>
+      <p class="small" id="wipeInfo"></p>
+      <button class="link" id="privacyLink" style="padding:0">Datenschutzerklärung von vici.studios</button></div>
     <button id="logout">Abmelden</button>
     <button id="back" class="link">Zurück</button>
   </section>
@@ -342,7 +379,7 @@ function onMessage(m) {
   $('dlgCopy').onclick = () => copy(m.d, $('dlgCopy'));
   $('dlgSave').onclick = () => save(m.d);
   if (!$('dlg').open) $('dlg').showModal();
-  D.received(m.d);
+  D.received({ text: m.d, ts: m.ts });
 }
 function onLive(m) {
   D.live();
@@ -350,6 +387,10 @@ function onLive(m) {
   clearTimeout(liveTimer); liveTimer = setTimeout(() => $('liveBox').classList.add('hidden'), 30000);
 }
 $('dlgClose').onclick = () => $('dlg').close();
+D.onDiscard((ts) => {
+  const i = items.findIndex((it) => it.ts === ts);
+  if (i >= 0) { items.splice(i, 1); render(); }
+});
 
 async function loop(id) {
   let since = 'latest', backoff = 1000;
@@ -443,7 +484,13 @@ window.teilenPrefill = (t) => { if (!session) return; show('home'); $('msg').val
 
 // Vom Hauptprozess aufgerufen (Team-Tastenkombi): verschlüsselt und sendet direkt,
 // ohne das Fenster zu öffnen oder etwas in das Textfeld zu schreiben.
+let teamClipText = '';
+function renderTeamClip() {
+  $('teamClip').textContent = teamClipText || '';
+  if (!teamClipText) $('teamClip').innerHTML = '<span class="muted">Noch nichts kopiert.</span>';
+}
 window.teilenTeamCopy = async (text) => {
+  teamClipText = String(text || ''); renderTeamClip();
   if (!session || !text) return false;
   try {
     const blob = await encrypt(session.aes, { v: 1, t: 'text', d: text, n: deviceName, ts: Date.now() });
@@ -451,6 +498,10 @@ window.teilenTeamCopy = async (text) => {
     return true;
   } catch { return false; }
 };
+$('teamClear').onclick = () => { teamClipText = ''; renderTeamClip(); };
+$('teamTag').onclick = () => { paintSettings(); show('settings'); $('tkHeading').scrollIntoView({ block: 'start' }); };
+$('sendClear').onclick = () => { $('msg').value = ''; $('sendInfo').textContent = ''; };
+$('sendTag').onclick = () => { paintSettings(); show('settings'); $('hkHeading').scrollIntoView({ block: 'start' }); };
 $('qrBtn').onclick = async () => {
   const text = $('msg').value.trim();
   if (!text) { $('sendInfo').textContent = 'Schreib oben zuerst einen Text.'; return; }
@@ -473,10 +524,27 @@ async function paintSettings() {
   for (const el of document.querySelectorAll('[data-hk]')) { const on = s.hotkey === el.dataset.hk; const v = el.lastElementChild; v.textContent = on ? 'An' : 'Aus'; v.className = on ? '' : 'off'; v.style.fontWeight = on ? 600 : 400; if (on) v.style.color = 'var(--accent)'; else v.style.color = ''; }
   for (const el of document.querySelectorAll('[data-tk]')) { const on = (s.teamHotkey || 'super') === el.dataset.tk; const v = el.lastElementChild; v.textContent = on ? 'An' : 'Aus'; v.className = on ? '' : 'off'; v.style.fontWeight = on ? 600 : 400; if (on) v.style.color = 'var(--accent)'; else v.style.color = ''; }
   for (const el of document.querySelectorAll('[data-flag]')) { const on = !!s[el.dataset.flag]; const v = el.lastElementChild; v.textContent = on ? 'An' : 'Aus'; v.style.fontWeight = on ? 600 : 400; v.style.color = on ? 'var(--accent)' : 'var(--muted)'; }
+  applyTeamVisibility(s);
+}
+function applyTeamVisibility(s) {
+  const on = s.teamEnabled !== false;
+  $('teamCard').classList.toggle('hidden', !on);
+  $('tkGroup').classList.toggle('hidden', !on);
 }
 for (const el of document.querySelectorAll('[data-hk]')) el.onclick = async () => { await D.setSettings({ hotkey: el.dataset.hk }); paintSettings(); };
 for (const el of document.querySelectorAll('[data-tk]')) el.onclick = async () => { await D.setSettings({ teamHotkey: el.dataset.tk }); paintSettings(); };
 for (const el of document.querySelectorAll('[data-flag]')) el.onclick = async () => { const s = await D.getSettings(); await D.setSettings({ [el.dataset.flag]: !s[el.dataset.flag] }); paintSettings(); };
+$('wipeNow').onclick = async () => {
+  if (!session) return;
+  $('wipeNow').disabled = true; $('wipeInfo').textContent = 'Einen Moment';
+  try {
+    const r = await fetch(BASE + '/v1/messages', { method: 'DELETE', headers: { Authorization: 'Bearer ' + session.token } });
+    $('wipeInfo').textContent = r.ok ? 'Gelöscht.' : 'Hat nicht geklappt.';
+  } catch { $('wipeInfo').textContent = 'Hat nicht geklappt.'; }
+  $('wipeNow').disabled = false;
+  setTimeout(() => ($('wipeInfo').textContent = ''), 3000);
+};
+$('privacyLink').onclick = () => D.openPrivacy();
 $('toSettings').onclick = () => { paintSettings(); show('settings'); };
 $('back').onclick = () => show('home');
 $('logout').onclick = () => {
@@ -487,6 +555,7 @@ $('logout').onclick = () => {
 
 (async () => {
   loginMode();
+  applyTeamVisibility(await D.getSettings());
   const saved = localStorage.getItem(LS);
   if (saved) { try { return await start(b64u.dec(saved)); } catch {} }
   show(localStorage.getItem(LI) ? 'login' : 'intro');

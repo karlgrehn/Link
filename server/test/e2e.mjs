@@ -94,6 +94,20 @@ ok(r.status === 400, 'ungültiger Blob 400');
 r = await fetch(BASE + '/v1/send', { method: 'POST', headers: { Authorization: 'Bearer ' + A.token }, body: JSON.stringify({ s: 'x', b: 'A'.repeat(200001) }) });
 ok(r.status === 400, 'zu großer Blob 400');
 
+// Alle eigenen Nachrichten löschen (Datenschutz)
+r = await fetch(BASE + '/v1/messages', { method: 'DELETE' });
+ok(r.status === 401, 'Löschen ohne Token 401');
+r = await fetch(BASE + '/v1/messages', { method: 'OPTIONS' });
+ok(r.status === 204 && r.headers.get('access-control-allow-origin') === '*', 'Löschen-Preflight ok');
+await core.sendBlob(BASE, A.token, 'deviceA0000000001', blob);
+let cntBefore = (await db.query('select count(*)::int as n from messages')).rows[0].n;
+ok(cntBefore > 0, 'Nachricht vor dem Löschen vorhanden');
+r = await fetch(BASE + '/v1/messages', { method: 'DELETE', headers: { Authorization: 'Bearer ' + A.token } });
+const delBody = await r.json();
+ok(r.status === 200 && delBody.ok === true, 'Löschen bestätigt');
+const stillA = (await db.query('select count(*)::int as n from messages')).rows[0].n;
+ok(stillA === 0, 'Eigene Nachrichten wirklich gelöscht (' + stillA + ')');
+
 // Aufräumen auf 100
 for (let i = 0; i < 105; i++) { if (i % 50 === 0) await sleep(100); await core.sendBlob(BASE, A.token, 'd1', blob).catch(() => {}); }
 await sleep(300);

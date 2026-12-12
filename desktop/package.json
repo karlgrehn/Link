@@ -23,7 +23,9 @@
     "files": [
       "main.js",
       "preload.js",
+      "popup-preload.js",
       "app.html",
+      "popup.html",
       "icon.png",
       "fonts/*.woff2"
     ],

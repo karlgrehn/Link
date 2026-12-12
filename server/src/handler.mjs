@@ -45,7 +45,7 @@ async function jwtSub(req) {
     : false;
   return ok ? String(pay.sub) : null;
 }
-const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' };
+const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization' };
 function jsonCors(obj, status = 200) {
   const r = json(obj, status);
   for (const [k, v] of Object.entries(CORS)) r.headers.set(k, v);
@@ -271,6 +271,14 @@ export function createApp(db, { html, pollMs = POLL_MS }) {
         if (url.pathname === '/v1/send' && req.method === 'POST') {
           const ch = channelOf(req);
           return ch ? await handleSend(req, ch) : json({ error: 'auth' }, 401);
+        }
+        if (url.pathname === '/v1/messages') {
+          if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+          if (req.method !== 'DELETE') return jsonCors({ error: 'method' }, 405);
+          const ch = channelOf(req);
+          if (!ch) return jsonCors({ error: 'auth' }, 401);
+          await db.query('delete from messages where channel = $1', [ch]);
+          return jsonCors({ ok: true });
         }
         if (url.pathname === '/v1/stream' && req.method === 'GET') {
           const ch = channelOf(req);
