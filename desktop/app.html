@@ -104,6 +104,11 @@ dialog .text{white-space:pre-wrap;word-break:break-word;max-height:50vh;overflow
       <div class="tog" data-hk="combo"><span>Strg+Umschalt+T</span><span class="off">Aus</span></div>
       <div class="tog" data-hk="off"><span>Keiner</span><span class="off">Aus</span></div>
       <p class="small" style="margin-top:8px">Der Kurzbefehl öffnet Link. Die Zwischenablage steht schon im Feld, Strg+Enter sendet. Mit der Taste ^ kannst du in keinem Programm mehr ^ tippen (außer mit Umschalt, Strg oder Alt).</p></div>
+    <div class="col" style="gap:0"><b style="margin-bottom:8px">Team-Tasten</b>
+      <div class="tog" data-tk="super"><span>Windows-/Cmd-Taste + Umschalt + C bzw. V</span><span class="off">Aus</span></div>
+      <div class="tog" data-tk="arrows"><span>Pfeil hoch / Pfeil runter</span><span class="off">Aus</span></div>
+      <div class="tog" data-tk="off"><span>Keiner</span><span class="off">Aus</span></div>
+      <p class="small" style="margin-top:8px">Kopieren schickt die gerade markierte Stelle direkt ans Team, Einfügen setzt den letzten Team-Inhalt an der Schreibmarke ein. Deine eigene Zwischenablage bleibt danach unverändert. Bei „Pfeil hoch/runter" kannst du diese Tasten in keinem Programm mehr normal benutzen (Listen, Spiele, Formulare) – wähle das nur, wenn dich das nicht stört.</p></div>
     <div class="col" style="gap:0"><b style="margin-bottom:8px">Empfang</b>
       <div class="tog" data-flag="autoopen"><span>Fenster bei neuen Daten öffnen</span><span class="off">Aus</span></div>
       <div class="tog" data-flag="autopaste"><span>Diktat automatisch einfügen (Strg+V)</span><span class="off">Aus</span></div>
@@ -435,6 +440,17 @@ async function send() {
 $('send').onclick = send;
 $('msg').addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') send(); });
 window.teilenPrefill = (t) => { if (!session) return; show('home'); $('msg').value = t; $('msg').focus(); $('msg').select(); };
+
+// Vom Hauptprozess aufgerufen (Team-Tastenkombi): verschlüsselt und sendet direkt,
+// ohne das Fenster zu öffnen oder etwas in das Textfeld zu schreiben.
+window.teilenTeamCopy = async (text) => {
+  if (!session || !text) return false;
+  try {
+    const blob = await encrypt(session.aes, { v: 1, t: 'text', d: text, n: deviceName, ts: Date.now() });
+    await sendBlob(BASE, session.token, device, blob);
+    return true;
+  } catch { return false; }
+};
 $('qrBtn').onclick = async () => {
   const text = $('msg').value.trim();
   if (!text) { $('sendInfo').textContent = 'Schreib oben zuerst einen Text.'; return; }
@@ -455,9 +471,11 @@ async function paintSettings() {
   const s = await D.getSettings();
   $('acc').textContent = (localStorage.getItem(LE) || '') + '\nGerät: ' + deviceName;
   for (const el of document.querySelectorAll('[data-hk]')) { const on = s.hotkey === el.dataset.hk; const v = el.lastElementChild; v.textContent = on ? 'An' : 'Aus'; v.className = on ? '' : 'off'; v.style.fontWeight = on ? 600 : 400; if (on) v.style.color = 'var(--accent)'; else v.style.color = ''; }
+  for (const el of document.querySelectorAll('[data-tk]')) { const on = (s.teamHotkey || 'super') === el.dataset.tk; const v = el.lastElementChild; v.textContent = on ? 'An' : 'Aus'; v.className = on ? '' : 'off'; v.style.fontWeight = on ? 600 : 400; if (on) v.style.color = 'var(--accent)'; else v.style.color = ''; }
   for (const el of document.querySelectorAll('[data-flag]')) { const on = !!s[el.dataset.flag]; const v = el.lastElementChild; v.textContent = on ? 'An' : 'Aus'; v.style.fontWeight = on ? 600 : 400; v.style.color = on ? 'var(--accent)' : 'var(--muted)'; }
 }
 for (const el of document.querySelectorAll('[data-hk]')) el.onclick = async () => { await D.setSettings({ hotkey: el.dataset.hk }); paintSettings(); };
+for (const el of document.querySelectorAll('[data-tk]')) el.onclick = async () => { await D.setSettings({ teamHotkey: el.dataset.tk }); paintSettings(); };
 for (const el of document.querySelectorAll('[data-flag]')) el.onclick = async () => { const s = await D.getSettings(); await D.setSettings({ [el.dataset.flag]: !s[el.dataset.flag] }); paintSettings(); };
 $('toSettings').onclick = () => { paintSettings(); show('settings'); };
 $('back').onclick = () => show('home');

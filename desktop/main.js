@@ -6,13 +6,16 @@ const path = require('path');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 
-let win, tray, quitting = false, hook = null;
+let win, tray, quitting = false, hook = null, lastTeamText = '';
 const icon = () => nativeImage.createFromPath(path.join(__dirname, 'icon.png'));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function notify(title, body) { if (Notification.isSupported()) new Notification({ title, body }).show(); }
 
 // ---------- Einstellungen: welcher Kurzbefehl ----------
 // 'caret' = Taste ^, 'combo' = Strg+Umschalt+T, 'off' = keiner, null = noch nicht gefragt
+// teamHotkey: 'super' = Windows-/Cmd-Taste + Umschalt + C/V, 'arrows' = Pfeil hoch/runter, 'off' = keiner
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
-const DEFAULTS = { hotkey: process.platform === 'win32' ? 'caret' : 'combo', autostart: true, autopaste: false, autoopen: true };
+const DEFAULTS = { hotkey: process.platform === 'win32' ? 'caret' : 'combo', teamHotkey: 'super', autostart: true, autopaste: false, autoopen: true };
 function loadSettings() { try { return { ...DEFAULTS, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }; } catch { return { ...DEFAULTS }; } }
 function saveSettings(s) { try { fs.writeFileSync(settingsFile(), JSON.stringify(s)); } catch { /* ignorieren */ } }
 let settings = { ...DEFAULTS };
@@ -53,6 +56,7 @@ function quickSend() {
 }
 
 ipcMain.on('received', (_e, text) => {
+  lastTeamText = String(text || '');
   if (settings.autoopen) showWin();
   else if (Notification.isSupported()) new Notification({ title: 'Link', body: String(text || '').slice(0, 120) }).show();
 });
@@ -69,7 +73,7 @@ ipcMain.on('dictated', (_e, text) => {
 });
 ipcMain.handle('settings:get', () => settings);
 ipcMain.handle('settings:set', (_e, patch) => {
-  const allowed = ['hotkey', 'autostart', 'autopaste', 'autoopen'];
+  const allowed = ['hotkey', 'teamHotkey', 'autostart', 'autopaste', 'autoopen'];
   for (const k of allowed) if (k in patch) settings[k] = patch[k];
   saveSettings(settings);
   app.setLoginItemSettings({ openAtLogin: !!settings.autostart, args: ['--hidden'] });
@@ -192,6 +196,62 @@ function startHook() {
   } catch { hook = null; return false; }
 }
 
+// ---------- Team-Tasten: Kopieren/Einfügen direkt aus/in das gerade fokussierte Programm ----------
+// Kopieren: löst Strg+C (bzw. Cmd+C) im zuvor fokussierten Programm aus, liest danach die
+// Zwischenablage, sendet den Inhalt, und schreibt sofort wieder zurück, was vorher darin stand.
+// Einfügen: schreibt den letzten Team-Inhalt in die Zwischenablage, löst Strg+V aus, stellt
+// danach ebenfalls den vorherigen Inhalt wieder her. So bleibt die eigene Zwischenablage
+// des Nutzers für sein eigenes Strg+V unverändert erhalten.
+function simulateCopy() {
+  return new Promise((resolve) => {
+    if (process.platform === 'win32') {
+      spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command',
+        "Add-Type -AssemblyName System.Windows.Forms; Start-Sleep -Milliseconds 50; [System.Windows.Forms.SendKeys]::SendWait('^c')"],
+        { windowsHide: true, stdio: 'ignore' }).on('exit', () => resolve());
+    } else if (process.platform === 'darwin') {
+      spawn('osascript', ['-e', 'tell application "System Events" to keystroke "c" using command down'], { stdio: 'ignore' }).on('exit', () => resolve());
+    } else {
+      resolve(); // Linux: kein verlässlicher plattformweiter Weg ohne Zusatzabhängigkeit (z. B. xdotool)
+    }
+  });
+}
+function simulatePaste() {
+  return new Promise((resolve) => {
+    if (process.platform === 'win32') {
+      spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command',
+        "Add-Type -AssemblyName System.Windows.Forms; Start-Sleep -Milliseconds 50; [System.Windows.Forms.SendKeys]::SendWait('^v')"],
+        { windowsHide: true, stdio: 'ignore' }).on('exit', () => resolve());
+    } else if (process.platform === 'darwin') {
+      spawn('osascript', ['-e', 'tell application "System Events" to keystroke "v" using command down'], { stdio: 'ignore' }).on('exit', () => resolve());
+    } else {
+      resolve();
+    }
+  });
+}
+async function teamCopy() {
+  if (!win) return;
+  const before = clipboard.readText();
+  await simulateCopy();
+  await sleep(150);
+  const after = clipboard.readText();
+  clipboard.writeText(before); // eigene Zwischenablage sofort wiederherstellen
+  if (process.platform !== 'win32' && process.platform !== 'darwin') { notify('Link', 'Team-Kopieren ist auf Linux noch nicht möglich.'); return; }
+  if (!after || after === before) { notify('Link', 'Nichts ausgewählt.'); return; }
+  try {
+    const ok = await win.webContents.executeJavaScript(`window.teilenTeamCopy && window.teilenTeamCopy(${JSON.stringify(after)})`);
+    notify('Link', ok ? 'An Team gesendet.' : 'Senden fehlgeschlagen. Bist du angemeldet?');
+  } catch { notify('Link', 'Senden fehlgeschlagen.'); }
+}
+async function teamPaste() {
+  if (process.platform !== 'win32' && process.platform !== 'darwin') { notify('Link', 'Team-Einfügen ist auf Linux noch nicht möglich.'); return; }
+  if (!lastTeamText) { notify('Link', 'Noch nichts vom Team erhalten.'); return; }
+  const before = clipboard.readText();
+  clipboard.writeText(lastTeamText);
+  await simulatePaste();
+  await sleep(150);
+  clipboard.writeText(before); // eigene Zwischenablage auch hier wiederherstellen
+}
+
 function applyHotkey() {
   globalShortcut.unregisterAll();
   stopHook();
@@ -199,10 +259,18 @@ function applyHotkey() {
   if (settings.hotkey === 'caret') ok = startHook();
   else if (settings.hotkey === 'combo') ok = globalShortcut.register('CommandOrControl+Shift+T', quickSend);
   if (!ok && Notification.isSupported()) new Notification({ title: 'Link', body: 'Der Kurzbefehl konnte nicht aktiviert werden.' }).show();
+  let teamOk = true;
+  if (settings.teamHotkey === 'super') {
+    teamOk = globalShortcut.register('Super+Shift+C', teamCopy) && globalShortcut.register('Super+Shift+V', teamPaste);
+  } else if (settings.teamHotkey === 'arrows') {
+    teamOk = globalShortcut.register('Up', teamCopy) && globalShortcut.register('Down', teamPaste);
+  }
+  if (!teamOk && Notification.isSupported()) new Notification({ title: 'Link', body: 'Die Team-Tasten konnten nicht aktiviert werden.' }).show();
   buildTray();
 }
 
 function setHotkey(v) { settings.hotkey = v; saveSettings(settings); applyHotkey(); }
+function setTeamHotkey(v) { settings.teamHotkey = v; saveSettings(settings); applyHotkey(); }
 
 function buildTray() {
   if (!tray) { tray = new Tray(icon().resize({ width: 16, height: 16 })); tray.setToolTip('Link'); tray.on('click', showWin); }
@@ -215,6 +283,11 @@ function buildTray() {
       ...(process.platform === 'win32' ? [radio('Taste ^', 'caret')] : []),
       radio('Strg+Umschalt+T', 'combo'),
       radio('Aus', 'off'),
+    ] },
+    { label: 'Team-Tasten', submenu: [
+      { label: 'Windows-/Cmd-Taste + Umschalt + C/V', type: 'radio', checked: settings.teamHotkey === 'super', click: () => setTeamHotkey('super') },
+      { label: 'Pfeil hoch / Pfeil runter', type: 'radio', checked: settings.teamHotkey === 'arrows', click: () => setTeamHotkey('arrows') },
+      { label: 'Aus', type: 'radio', checked: settings.teamHotkey === 'off', click: () => setTeamHotkey('off') },
     ] },
     { type: 'separator' },
     { label: 'Beenden', click: () => { quitting = true; app.quit(); } },
