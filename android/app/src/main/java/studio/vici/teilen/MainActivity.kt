@@ -13,6 +13,7 @@ import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
 import android.view.View
+import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -197,6 +198,17 @@ class MainActivity : Activity() {
         if (!signup) col.add(Ui.link(this, "Mit QR-Code anmelden") {
             startActivityForResult(Intent(this, ScanActivity::class.java), 6)
         }, 0)
+        if (!signup) {
+            val pairBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+            val pairCode = Ui.field(this, "XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX", 1)
+            pairBox.add(Ui.text(this, "Öffne Linked auf dem anderen Gerät bei \"Gerät verbinden\" und trag diesen Code hier ein.", 12, muted = true), 8)
+            pairBox.add(pairCode, 8)
+            pairBox.add(Ui.button(this, "Anmelden", false) { pairFromScan(pairCode.text.toString()) }, 8)
+            col.add(Ui.link(this, "Mit Code von anderem Gerät anmelden") {
+                pairBox.visibility = if (pairBox.visibility == View.GONE) View.VISIBLE else View.GONE
+            }, 0)
+            col.add(pairBox, 0)
+        }
         return root
     }
 
@@ -235,7 +247,10 @@ class MainActivity : Activity() {
     // ---------- Start ----------
     private fun homeView(): View {
         val (root, col) = Ui.page(this)
-        col.add(Ui.text(this, "Linked", 40, bold = true))
+        val titleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
+        titleRow.addView(Ui.text(this, "Linked", 40, bold = true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        titleRow.addView(Ui.button(this, "+", false) { startActivity(Intent(this, PairActivity::class.java)) })
+        col.add(titleRow)
         val st = Ui.text(this, "", 12, muted = true)
         statusView = st
         col.add(st, 8)

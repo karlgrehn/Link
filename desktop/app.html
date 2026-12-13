@@ -58,7 +58,15 @@ dialog .text{white-space:pre-wrap;word-break:break-word;max-height:50vh;overflow
 </head>
 <body>
 <main>
-  <header class="col" style="gap:8px"><h1>Linked</h1><div id="status" class="status hidden"><span class="dot"></span><span id="statusText"></span></div></header>
+  <header class="col" style="gap:8px">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <h1>Linked</h1>
+      <button class="iconbtn hidden" id="addDeviceBtn" aria-label="Gerät verbinden" title="Gerät verbinden">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+    </div>
+    <div id="status" class="status hidden"><span class="dot"></span><span id="statusText"></span></div>
+  </header>
 
   <section id="intro" class="col hidden">
     <h2>Text und Links von einem Gerät aufs andere. Ohne Umweg.</h2>
@@ -356,7 +364,7 @@ let session = null, loopId = 0, ac = null, signup = false, mail = '', pass = '',
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function qrSvg(text) { const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 1, margin: 0, scalable: true }); }
 const VIEWS = ['intro', 'login', 'code', 'home', 'settings'];
-function show(v) { for (const x of VIEWS) $(x).classList.toggle('hidden', x !== v); $('status').classList.toggle('hidden', v !== 'home'); }
+function show(v) { for (const x of VIEWS) $(x).classList.toggle('hidden', x !== v); $('status').classList.toggle('hidden', v !== 'home'); $('addDeviceBtn').classList.toggle('hidden', v !== 'home'); }
 function setStatus(s) { $('status').classList.toggle('on', s === 'on'); $('statusText').textContent = (s === 'on' ? 'Verbunden' : s === 'connecting' ? 'Verbinde' : 'Getrennt') + '  ·  ' + (localStorage.getItem(LE) || ''); }
 
 async function copy(text, btn) {
@@ -583,6 +591,7 @@ $('pairShowBtn').onclick = async () => {
   $('pairShowBox').classList.remove('hidden');
 };
 $('pairShowCopy').onclick = async () => { if (session) copy(await keyText(session.keyBytes), $('pairShowCopy')); };
+$('addDeviceBtn').onclick = () => { paintSettings(); show('settings'); $('pairShowBtn').click(); $('pairShowBtn').scrollIntoView({ block: 'start' }); };
 D.onUpdateProgress((p) => { $('updInfo').textContent = 'Lädt herunter … ' + Math.round(p * 100) + ' %'; });
 $('updBtn').onclick = async () => {
   $('updBtn').disabled = true;
