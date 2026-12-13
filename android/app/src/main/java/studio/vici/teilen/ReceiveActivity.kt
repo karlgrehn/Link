@@ -35,7 +35,7 @@ class ReceiveActivity : Activity() {
         col.add(Ui.pair(this, Ui.button(this, "Kopieren", true) { Ui.copy(this, text) }, Ui.button(this, "Speichern", false) { Files.save(this, text) }), 24)
         val url = Regex("https?://\\S+").find(text)?.value
         if (url != null) {
-            col.add(Ui.button(this, "Link öffnen", false) {
+            col.add(Ui.button(this, "Linked öffnen", false) {
                 try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (e: Exception) { }
             }, 8)
         }

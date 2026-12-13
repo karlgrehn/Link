@@ -120,7 +120,7 @@ object Auth {
             jwt = jwtOf(cookie)
         }
         if (jwt == null) return false to "Die Anmeldung hat geklappt, aber keine Sitzung gestartet."
-        val key = Api.accountKey(jwt) ?: return false to "Link-Server nicht erreichbar. Versuche es gleich noch einmal."
+        val key = Api.accountKey(jwt) ?: return false to "Linked-Server nicht erreichbar. Versuche es gleich noch einmal."
         Store.setKey(app, Core.unb64u(key))
         Store.setEmail(app, email)
         try { http("POST", "/sign-out", JSONObject(), mapOf("Cookie" to cookie)) } catch (_: Exception) { }

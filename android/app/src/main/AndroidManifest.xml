@@ -14,6 +14,7 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <queries>
         <intent><action android:name="android.speech.RecognitionService" /></intent>
@@ -43,7 +44,7 @@
             android:exported="true"
             android:excludeFromRecents="true"
             android:taskAffinity=""
-            android:label="Link">
+            android:label="Linked">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -66,7 +67,7 @@
         <service
             android:name=".LinkTile"
             android:exported="true"
-            android:label="Link"
+            android:label="Linked"
             android:icon="@drawable/ic_stat"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
@@ -83,6 +84,12 @@
             android:name=".SyncService"
             android:exported="false"
             android:foregroundServiceType="remoteMessaging" />
+
+        <provider
+            android:name=".UpdateProvider"
+            android:authorities="studio.vici.teilen.updateprovider"
+            android:exported="false"
+            android:grantUriPermissions="true" />
 
         <receiver android:name=".BootReceiver" android:exported="false">
             <intent-filter>

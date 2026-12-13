@@ -9,7 +9,7 @@ import android.service.quicksettings.TileService
 /** Kachel in den Schnelleinstellungen: öffnet Link mit der Zwischenablage im Sendefeld. */
 class LinkTile : TileService() {
     override fun onStartListening() {
-        qsTile?.apply { state = Tile.STATE_INACTIVE; label = "Link"; updateTile() }
+        qsTile?.apply { state = Tile.STATE_INACTIVE; label = "Linked"; updateTile() }
     }
 
     @Suppress("DEPRECATION")

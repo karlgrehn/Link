@@ -6,6 +6,10 @@ const path = require('path');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 
+// App hieß vorher "Link" (productName). Nutzerdaten (Login, Pairing, Einstellungen)
+// bleiben im alten Ordnernamen, damit das Umbenennen auf "Linked" niemanden ausloggt.
+app.setPath('userData', path.join(app.getPath('appData'), 'Link'));
+
 let win, tray, quitting = false, hook = null, lastTeamText = '', quickSendActive = false;
 const icon = () => nativeImage.createFromPath(path.join(__dirname, 'icon.png'));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -24,7 +28,7 @@ let settings = { ...DEFAULTS };
 function createWindow() {
   win = new BrowserWindow({
     width: 460, height: 760, minWidth: 360, minHeight: 480, show: false,
-    title: 'Link', icon: icon(), autoHideMenuBar: true, backgroundColor: '#FFFFFF',
+    title: 'Linked', icon: icon(), autoHideMenuBar: true, backgroundColor: '#FFFFFF',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true, nodeIntegration: false, sandbox: true,
@@ -87,6 +91,71 @@ ipcMain.handle('settings:set', (_e, patch) => {
   return settings;
 });
 
+// ---------- Update: Button drücken, Rest läuft von selbst ----------
+// CI schreibt bei jedem Build dieselbe Build-Nummer (100 + GitHub-Run-Nummer) als letzten Teil
+// der Version ("1.0.<n>") UND als version.txt in den Release "aktuell". Vergleich ist daher ein
+// einfacher Integer-Vergleich, kein Semver nötig.
+const GH_OWNER = 'karlgrehn';
+const GH_REPO = 'Link'; // Repo-Name ist technisch, App heißt für Nutzer "Linked"
+const ghAsset = (file) => `https://github.com/${GH_OWNER}/${GH_REPO}/releases/download/aktuell/${file}`;
+
+function httpsFollow(url, redirectsLeft = 5) {
+  return new Promise((resolve, reject) => {
+    https.get(url, { headers: { 'User-Agent': 'Linked-Updater' } }, (res) => {
+      if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location && redirectsLeft > 0) {
+        res.resume();
+        httpsFollow(new URL(res.headers.location, url).toString(), redirectsLeft - 1).then(resolve, reject);
+      } else resolve(res);
+    }).on('error', reject);
+  });
+}
+async function fetchText(url) {
+  const res = await httpsFollow(url);
+  if (res.statusCode !== 200) { res.resume(); throw new Error('HTTP ' + res.statusCode); }
+  return await new Promise((resolve, reject) => {
+    let t = ''; res.setEncoding('utf8'); res.on('data', (d) => (t += d)); res.on('end', () => resolve(t)); res.on('error', reject);
+  });
+}
+function localBuildNumber() {
+  const parts = app.getVersion().split('.');
+  return parseInt(parts[parts.length - 1], 10) || 0;
+}
+async function checkForUpdate() {
+  const remote = parseInt((await fetchText(ghAsset('version.txt'))).trim(), 10);
+  const local = localBuildNumber();
+  if (isNaN(remote)) throw new Error('Version nicht lesbar');
+  return { local, remote, available: remote > local };
+}
+async function downloadAndInstallUpdate(onProgress) {
+  const res = await httpsFollow(ghAsset('Linked-Setup.exe'));
+  if (res.statusCode !== 200) { res.resume(); throw new Error('HTTP ' + res.statusCode); }
+  const total = parseInt(res.headers['content-length'] || '0', 10);
+  const dest = path.join(app.getPath('temp'), 'Linked-Update-' + Date.now() + '.exe');
+  const out = fs.createWriteStream(dest);
+  let got = 0;
+  await new Promise((resolve, reject) => {
+    res.on('data', (chunk) => { got += chunk.length; if (onProgress && total) onProgress(got / total); });
+    res.on('error', reject);
+    out.on('error', reject);
+    out.on('finish', resolve);
+    res.pipe(out);
+  });
+  const child = spawn(dest, ['/S'], { detached: true, stdio: 'ignore' });
+  child.unref();
+  quitting = true;
+  setTimeout(() => app.quit(), 400);
+}
+ipcMain.handle('app:version', () => app.getVersion());
+ipcMain.handle('update:check', async () => {
+  try { return await checkForUpdate(); } catch (e) { return { error: e.message || 'Fehler' }; }
+});
+ipcMain.handle('update:install', async (event) => {
+  try {
+    await downloadAndInstallUpdate((p) => { try { event.sender.send('update:progress', p); } catch {} });
+    return { ok: true };
+  } catch (e) { return { ok: false, error: e.message || 'Fehler' }; }
+});
+
 // ---------- Konto: dasselbe vici-Konto wie in Silence (Neon Auth). Läuft hier, weil nur so der Origin-Header gesetzt werden darf. ----------
 const AUTH_HOST = 'ep-summer-rain-bauv2z21.neonauth.c-8.eu-central-1.aws.neon.tech';
 const AUTH_PATH = '/neondb/auth';
@@ -123,7 +192,7 @@ async function finish(email, password, cookie) {
   }
   if (!jwt) return { ok: false, msg: 'Die Anmeldung hat geklappt, aber keine Sitzung gestartet.' };
   const k = await req(new URL(LINK_BASE).host, '/v1/key', 'POST', {}, { Authorization: 'Bearer ' + jwt });
-  if (!ok(k)) return { ok: false, msg: 'Link-Server nicht erreichbar. Versuche es gleich noch einmal.' };
+  if (!ok(k)) return { ok: false, msg: 'Linked-Server nicht erreichbar. Versuche es gleich noch einmal.' };
   try { aj('POST', '/sign-out', {}, { Cookie: cookie }).catch(() => {}); } catch { /* egal */ }
   return { ok: true, key: JSON.parse(k.text).key, email };
 }
@@ -159,7 +228,7 @@ app.on('second-instance', showWin);
 // ---------- Taste ^ (nur Windows, abfangen mit Tastatur-Hook) ----------
 // Electron-globalShortcut kann Tasten außerhalb des US-Layouts nicht zuverlässig belegen.
 // Darum horcht ein kleines PowerShell-Programm auf die Taste links neben der 1 und schluckt sie,
-// wenn sie ohne Strg/Alt/Umschalt gedrückt wird. Beendet sich, sobald Link endet.
+// wenn sie ohne Strg/Alt/Umschalt gedrückt wird. Beendet sich, sobald Linked endet.
 const HOOK_PS = `
 Add-Type -ReferencedAssemblies System.Windows.Forms -TypeDefinition @"
 using System; using System.Diagnostics; using System.Runtime.InteropServices; using System.Windows.Forms; using System.Threading;
@@ -318,14 +387,14 @@ function applyHotkey() {
   let ok = true;
   if (settings.hotkey === 'caret') ok = startHook();
   else if (settings.hotkey === 'combo') ok = globalShortcut.register('CommandOrControl+Shift+T', quickSend);
-  if (!ok && Notification.isSupported()) new Notification({ title: 'Link', body: 'Der Kurzbefehl konnte nicht aktiviert werden.' }).show();
+  if (!ok && Notification.isSupported()) new Notification({ title: 'Linked', body: 'Der Kurzbefehl konnte nicht aktiviert werden.' }).show();
   let teamOk = true;
   if (settings.teamEnabled !== false && settings.teamHotkey === 'super') {
     teamOk = globalShortcut.register('Super+Shift+C', teamCopy) && globalShortcut.register('Super+Shift+V', teamPaste);
   } else if (settings.teamEnabled !== false && settings.teamHotkey === 'arrows') {
     teamOk = globalShortcut.register('Up', teamCopy) && globalShortcut.register('Down', teamPaste);
   }
-  if (!teamOk && Notification.isSupported()) new Notification({ title: 'Link', body: 'Die Team-Tasten konnten nicht aktiviert werden.' }).show();
+  if (!teamOk && Notification.isSupported()) new Notification({ title: 'Linked', body: 'Die Team-Tasten konnten nicht aktiviert werden.' }).show();
   buildTray();
 }
 
@@ -333,7 +402,7 @@ function setHotkey(v) { settings.hotkey = v; saveSettings(settings); applyHotkey
 function setTeamHotkey(v) { settings.teamHotkey = v; saveSettings(settings); applyHotkey(); }
 
 function buildTray() {
-  if (!tray) { tray = new Tray(icon().resize({ width: 16, height: 16 })); tray.setToolTip('Link'); tray.on('click', showWin); }
+  if (!tray) { tray = new Tray(icon().resize({ width: 16, height: 16 })); tray.setToolTip('Linked'); tray.on('click', showWin); }
   const radio = (label, v) => ({ label, type: 'radio', checked: settings.hotkey === v, click: () => setHotkey(v) });
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Öffnen', click: showWin },

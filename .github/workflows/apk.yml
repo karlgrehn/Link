@@ -23,14 +23,14 @@ jobs:
         run: gradle -p android assembleRelease bundleRelease --no-daemon --stacktrace
       - name: Dateien umbenennen
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk link.apk
-          cp android/app/build/outputs/bundle/release/app-release.aab link.aab
+          cp android/app/build/outputs/apk/release/app-release.apk linked.apk
+          cp android/app/build/outputs/bundle/release/app-release.aab linked.aab
       - uses: actions/upload-artifact@v4
         with:
           name: android
           path: |
-            link.apk
-            link.aab
+            linked.apk
+            linked.aab
   windows:
     runs-on: windows-latest
     steps:
@@ -38,6 +38,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Version setzen
+        working-directory: desktop
+        shell: pwsh
+        run: |
+          $n = 100 + [int]$env:GITHUB_RUN_NUMBER
+          npm pkg set version="1.0.$n"
       - name: EXE bauen
         working-directory: desktop
         run: |
@@ -46,14 +52,14 @@ jobs:
       - name: Dateien sammeln
         shell: bash
         run: |
-          cp desktop/dist/Link-1.0.0-x64.exe Link-Setup.exe
-          cp desktop/dist/Link-portable.exe Link-portable.exe
+          cp desktop/dist/Linked-*-x64.exe Linked-Setup.exe
+          cp desktop/dist/Linked-portable.exe Linked-portable.exe
       - uses: actions/upload-artifact@v4
         with:
           name: windows
           path: |
-            Link-Setup.exe
-            Link-portable.exe
+            Linked-Setup.exe
+            Linked-portable.exe
   linux:
     runs-on: ubuntu-latest
     continue-on-error: true
@@ -62,6 +68,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Version setzen
+        working-directory: desktop
+        run: npm pkg set version="1.0.$((100 + GITHUB_RUN_NUMBER))"
       - name: AppImage und deb bauen
         working-directory: desktop
         run: |
@@ -70,14 +79,14 @@ jobs:
       - name: Dateien sammeln
         run: |
           ls -la desktop/dist
-          cp desktop/dist/*.AppImage Link-linux.AppImage
-          cp desktop/dist/*.deb Link-linux.deb
+          cp desktop/dist/*.AppImage Linked-linux.AppImage
+          cp desktop/dist/*.deb Linked-linux.deb
       - uses: actions/upload-artifact@v4
         with:
           name: linux
           path: |
-            Link-linux.AppImage
-            Link-linux.deb
+            Linked-linux.AppImage
+            Linked-linux.deb
   release:
     needs: [android, windows, linux]
     runs-on: ubuntu-latest
@@ -85,12 +94,14 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           merge-multiple: true
+      - name: version.txt schreiben
+        run: echo "$((100 + GITHUB_RUN_NUMBER))" > version.txt
       - name: Release "aktuell" aktualisieren
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           gh release delete aktuell --cleanup-tag -y || true
-          FILES="link.apk link.aab Link-Setup.exe Link-portable.exe"
-          for f in Link-linux.AppImage Link-linux.deb; do [ -f "$f" ] && FILES="$FILES $f"; done
-          gh release create aktuell $FILES --title "Link (neueste Version)" --notes "APK: Handy. AAB: Google Play. EXE: Windows."
+          FILES="linked.apk linked.aab Linked-Setup.exe Linked-portable.exe version.txt"
+          for f in Linked-linux.AppImage Linked-linux.deb; do [ -f "$f" ] && FILES="$FILES $f"; done
+          gh release create aktuell $FILES --title "Linked (neueste Version)" --notes "APK: Handy. AAB: Google Play. EXE: Windows. Update-Button in der App prüft version.txt."

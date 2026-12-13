@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src file:; connect-src https://br-rapid-wildflower-bgysk6mq-teilen.compute.c-9.eu-central-1.aws.neon.tech; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
-<title>Link</title>
+<title>Linked</title>
 <style>
 @font-face{font-family:'Hanken Grotesk';font-weight:400;src:url(fonts/hanken-grotesk-latin-400-normal.woff2) format('woff2')}
 @font-face{font-family:'Hanken Grotesk';font-weight:600;src:url(fonts/hanken-grotesk-latin-600-normal.woff2) format('woff2')}
@@ -58,14 +58,14 @@ dialog .text{white-space:pre-wrap;word-break:break-word;max-height:50vh;overflow
 </head>
 <body>
 <main>
-  <header class="col" style="gap:8px"><h1>Link</h1><div id="status" class="status hidden"><span class="dot"></span><span id="statusText"></span></div></header>
+  <header class="col" style="gap:8px"><h1>Linked</h1><div id="status" class="status hidden"><span class="dot"></span><span id="statusText"></span></div></header>
 
   <section id="intro" class="col hidden">
     <h2>Text und Links von einem Gerät aufs andere. Ohne Umweg.</h2>
-    <div class="point"><b>Teilen</b><p class="muted">Am Handy im Teilen-Menü Link wählen. Der Computer bekommt es sofort.</p></div>
+    <div class="point"><b>Teilen</b><p class="muted">Am Handy im Teilen-Menü Linked wählen. Der Computer bekommt es sofort.</p></div>
     <div class="point"><b>Empfangen</b><p class="muted">Hier öffnet sich ein Fenster zum Kopieren oder Speichern.</p></div>
     <div class="point"><b>Sprechen</b><p class="muted">Diktiere am Handy. Der Text erscheint live hier und liegt in der Zwischenablage.</p></div>
-    <div class="point"><b>In der Nähe</b><p class="muted">Mit einem QR-Code gibst du Text an Leute weiter, die Link nicht haben.</p></div>
+    <div class="point"><b>In der Nähe</b><p class="muted">Mit einem QR-Code gibst du Text an Leute weiter, die Linked nicht haben.</p></div>
     <p>Du meldest dich mit demselben Konto an wie in Silence und den anderen Apps von vici.studios. Alles wird nach 12 Stunden gelöscht.</p>
     <button id="introGo" class="primary">Weiter</button>
   </section>
@@ -137,7 +137,7 @@ dialog .text{white-space:pre-wrap;word-break:break-word;max-height:50vh;overflow
     <div class="col" style="gap:8px"><b>Konto</b><p class="muted" id="acc"></p>
       <button id="pairShowBtn">Gerät verbinden</button>
       <div id="pairShowBox" class="col hidden">
-        <p class="muted">Öffne Link auf dem anderen Gerät, wähle „Mit Code von anderem Gerät anmelden" und trag diesen Code ein. Beide Geräte sind danach sofort verbunden.</p>
+        <p class="muted">Öffne Linked auf dem anderen Gerät, wähle „Mit Code von anderem Gerät anmelden" und trag diesen Code ein. Beide Geräte sind danach sofort verbunden.</p>
         <div id="pairShowImg" class="qr"></div>
         <p class="small" id="pairShowText" style="word-break:break-all"></p>
         <button id="pairShowCopy" class="link">Code kopieren</button>
@@ -148,7 +148,7 @@ dialog .text{white-space:pre-wrap;word-break:break-word;max-height:50vh;overflow
       <div class="tog" data-hk="caret"><span>Taste ^</span><span class="off">Aus</span></div>
       <div class="tog" data-hk="combo"><span>Strg+Umschalt+T</span><span class="off">Aus</span></div>
       <div class="tog" data-hk="off"><span>Keiner</span><span class="off">Aus</span></div>
-      <p class="small" style="margin-top:8px">Der Kurzbefehl öffnet Link. Die Zwischenablage steht schon im Feld, Strg+Enter sendet. Mit der Taste ^ kannst du in keinem Programm mehr ^ tippen (außer mit Umschalt, Strg oder Alt).</p></div>
+      <p class="small" style="margin-top:8px">Der Kurzbefehl öffnet Linked. Die Zwischenablage steht schon im Feld, Strg+Enter sendet. Mit der Taste ^ kannst du in keinem Programm mehr ^ tippen (außer mit Umschalt, Strg oder Alt).</p></div>
     <div class="col" style="gap:0"><b id="tkHeading" style="margin-bottom:8px">Team-Teilen</b>
       <div class="tog" data-flag="teamEnabled"><span>Team-Teilen aktivieren</span><span class="off">Aus</span></div>
       <div class="col" id="tkGroup" style="gap:0">
@@ -163,6 +163,10 @@ dialog .text{white-space:pre-wrap;word-break:break-word;max-height:50vh;overflow
       <div class="tog" data-flag="autopaste"><span>Diktat automatisch einfügen (Strg+V)</span><span class="off">Aus</span></div>
       <div class="tog" data-flag="autostart"><span>Mit Windows starten</span><span class="off">Aus</span></div>
       <p class="small" style="margin-top:8px">Das Pop-up erscheint kurz oben am Bildschirm und verschwindet von selbst wieder, ohne Ton. Es erscheint nur, wenn sich das Fenster nicht automatisch öffnet. Diktate werden immer in die Zwischenablage kopiert.</p></div>
+    <div class="col" style="gap:8px"><b>Update</b>
+      <p class="muted" id="updInfo">Version wird geladen …</p>
+      <button id="updBtn">Nach Update suchen</button>
+    </div>
     <div class="col" style="gap:8px"><b>Datenschutz</b>
       <p class="small">Jede Nachricht liegt höchstens 12 Stunden verschlüsselt auf dem Server und wird danach automatisch gelöscht. Lesbar ist sie für jedes Gerät mit demselben vici-Konto.</p>
       <button id="wipeNow">Alle gespeicherten Nachrichten jetzt löschen</button>
@@ -363,7 +367,7 @@ function save(text) {
   const d = new Date(), p = (n) => String(n).padStart(2, '0');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
-  a.download = `Link-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.txt`;
+  a.download = `Linked-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.txt`;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
@@ -579,6 +583,19 @@ $('pairShowBtn').onclick = async () => {
   $('pairShowBox').classList.remove('hidden');
 };
 $('pairShowCopy').onclick = async () => { if (session) copy(await keyText(session.keyBytes), $('pairShowCopy')); };
+D.onUpdateProgress((p) => { $('updInfo').textContent = 'Lädt herunter … ' + Math.round(p * 100) + ' %'; });
+$('updBtn').onclick = async () => {
+  $('updBtn').disabled = true;
+  $('updInfo').textContent = 'Suche nach Update …';
+  const r = await D.checkUpdate();
+  if (r.error) { $('updInfo').textContent = 'Konnte nicht prüfen: ' + r.error; $('updBtn').disabled = false; return; }
+  if (!r.available) { $('updInfo').textContent = 'Du hast schon die neueste Version.'; $('updBtn').disabled = false; return; }
+  $('updInfo').textContent = 'Update gefunden, lädt herunter …';
+  const res = await D.installUpdate();
+  if (!res.ok) { $('updInfo').textContent = 'Update fehlgeschlagen: ' + res.error; $('updBtn').disabled = false; return; }
+  $('updInfo').textContent = 'Installiert. Linked startet gleich neu …';
+};
+D.getAppVersion().then((v) => { if (v) $('updInfo').textContent = 'Version ' + v; });
 $('toSettings').onclick = () => { paintSettings(); show('settings'); };
 $('back').onclick = () => show('home');
 $('logout').onclick = () => {

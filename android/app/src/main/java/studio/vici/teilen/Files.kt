@@ -14,7 +14,7 @@ import java.util.Locale
 object Files {
     /** Speichert Text als .txt im Download-Ordner. Gibt den Dateinamen zurück oder null. */
     fun saveText(c: Context, text: String): String? {
-        val name = "Link-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.GERMANY).format(Date()) + ".txt"
+        val name = "Linked-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.GERMANY).format(Date()) + ".txt"
         return try {
             if (Build.VERSION.SDK_INT >= 29) {
                 val v = ContentValues().apply {

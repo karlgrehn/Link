@@ -43,7 +43,7 @@ class SyncService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val n = Notification.Builder(this, "sync")
             .setSmallIcon(R.drawable.ic_stat)
-            .setContentTitle("Link ist bereit")
+            .setContentTitle("Linked ist bereit")
             .setOngoing(true)
             .setContentIntent(
                 PendingIntent.getActivity(

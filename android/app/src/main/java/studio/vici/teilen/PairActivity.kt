@@ -16,7 +16,7 @@ class PairActivity : Activity() {
             col.add(Ui.text(this, "Kein Konto angemeldet.", 16, muted = true), 8)
         } else {
             val text = Core.keyText(key)
-            col.add(Ui.text(this, "Öffne Link auf dem anderen Gerät und scanne diesen Code bei „Mit QR-Code anmelden“. Beide Geräte sind danach sofort mit demselben Konto verbunden.", 16, muted = true), 8)
+            col.add(Ui.text(this, "Öffne Linked auf dem anderen Gerät und scanne diesen Code bei „Mit QR-Code anmelden“. Beide Geräte sind danach sofort mit demselben Konto verbunden.", 16, muted = true), 8)
             col.add(Ui.qr(this, text, 256), 24)
             col.add(Ui.text(this, text, 12, muted = true, mono = true), 16)
             col.add(Ui.button(this, "Code kopieren", false) { Ui.copy(this, text) }, 16)

@@ -37,7 +37,7 @@ class QrActivity : Activity() {
                     info.text = "Das hat nicht geklappt. Prüfe die Verbindung."
                 } else {
                     link = url
-                    info.text = "Die andere Person scannt den Code mit der Kamera. Mit Link-App öffnet er sich dort direkt, sonst im Browser. Gültig für 12 Stunden."
+                    info.text = "Die andere Person scannt den Code mit der Kamera. Mit der Linked-App öffnet er sich dort direkt, sonst im Browser. Gültig für 12 Stunden."
                     box.add(Ui.qr(this, url, 256))
                     box.add(Ui.button(this, "Adresse kopieren", false) { Ui.copy(this, link) }, 24)
                 }

@@ -1,7 +1,7 @@
 {
   "name": "teilen",
   "version": "1.0.0",
-  "description": "Link – Text und Links zwischen deinen Geräten",
+  "description": "Linked – Text und Links zwischen deinen Geräten",
   "author": {
     "name": "vici.studios",
     "email": "karl.grehnall@gmail.com"
@@ -19,7 +19,7 @@
   },
   "build": {
     "appId": "vici.studio.link",
-    "productName": "Link",
+    "productName": "Linked",
     "files": [
       "main.js",
       "preload.js",
@@ -45,7 +45,7 @@
         }
       ],
       "icon": "icon.png",
-      "artifactName": "Link-${version}-${arch}.${ext}"
+      "artifactName": "Linked-${version}-${arch}.${ext}"
     },
     "nsis": {
       "oneClick": true,
@@ -54,7 +54,7 @@
       "deleteAppDataOnUninstall": false
     },
     "portable": {
-      "artifactName": "Link-portable.exe"
+      "artifactName": "Linked-portable.exe"
     },
     "linux": {
       "target": [
@@ -63,7 +63,7 @@
       ],
       "icon": "icon.png",
       "category": "Utility",
-      "artifactName": "Link-${version}-linux-${arch}.${ext}"
+      "artifactName": "Linked-${version}-linux-${arch}.${ext}"
     }
   },
   "homepage": "https://vici-studios.vercel.app/downloads.html"

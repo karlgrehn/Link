@@ -142,20 +142,20 @@ class MainActivity : Activity() {
     // ---------- Einführung ----------
     private fun introView(): View {
         val (root, col) = Ui.page(this)
-        col.add(Ui.text(this, "Link", 40, bold = true))
+        col.add(Ui.text(this, "Linked", 40, bold = true))
         col.add(Ui.text(this, "Text und Links von einem Gerät aufs andere. Ohne Umweg.", 24, bold = true), 24)
         val points = listOf(
-            "Teilen" to "Im Teilen-Menü Link wählen. Alle deine Geräte bekommen es sofort.",
+            "Teilen" to "Im Teilen-Menü Linked wählen. Alle deine Geräte bekommen es sofort.",
             "Empfangen" to "Auf dem Computer öffnet sich ein Fenster zum Kopieren oder Speichern.",
             "Sprechen" to "Diktiere am Handy. Der Text erscheint live am Computer.",
-            "In der Nähe" to "Mit einem QR-Code gibst du Text an Leute weiter, die Link nicht haben.",
+            "In der Nähe" to "Mit einem QR-Code gibst du Text an Leute weiter, die Linked nicht haben.",
         )
         for ((h, t) in points) {
             col.add(Ui.divider(this), 16); (col.getChildAt(col.childCount - 1)).layoutParams.height = Ui.dp(this, 1)
             col.add(Ui.text(this, h, 16, bold = true), 16)
             col.add(Ui.text(this, t, 16, muted = true), 4)
         }
-        col.add(Ui.text(this, "Du meldest dich mit demselben Konto an wie in Silence und den anderen Apps von vici.studios. Auf dem Computer nutzt du Link mit demselben Konto. Alles wird nach 12 Stunden gelöscht.", 16), 32)
+        col.add(Ui.text(this, "Du meldest dich mit demselben Konto an wie in Silence und den anderen Apps von vici.studios. Auf dem Computer nutzt du Linked mit demselben Konto. Alles wird nach 12 Stunden gelöscht.", 16), 32)
         col.add(Ui.button(this, "Weiter", true) { Store.setSeenIntro(this); screen = Screen.LOGIN; render() }, 24)
         return root
     }
@@ -163,7 +163,7 @@ class MainActivity : Activity() {
     // ---------- Anmelden ----------
     private fun loginView(): View {
         val (root, col) = Ui.page(this)
-        col.add(Ui.text(this, "Link", 40, bold = true))
+        col.add(Ui.text(this, "Linked", 40, bold = true))
         col.add(Ui.text(this, if (signup) "Konto erstellen" else "Anmelden", 24, bold = true), 24)
         col.add(Ui.text(this, "Dasselbe Konto wie in Silence.", 16, muted = true), 8)
         val em = Ui.field(this, "E-Mail", 1, kind = "email"); em.setText(email)
@@ -235,7 +235,7 @@ class MainActivity : Activity() {
     // ---------- Start ----------
     private fun homeView(): View {
         val (root, col) = Ui.page(this)
-        col.add(Ui.text(this, "Link", 40, bold = true))
+        col.add(Ui.text(this, "Linked", 40, bold = true))
         val st = Ui.text(this, "", 12, muted = true)
         statusView = st
         col.add(st, 8)
@@ -320,7 +320,7 @@ class MainActivity : Activity() {
         col.add(Ui.text(this, "Alles, was du sendest, liegt höchstens 12 Stunden verschlüsselt auf dem Server.", 12, muted = true), 8)
 
         col.add(Ui.text(this, "Freigaben", 24, bold = true), 32)
-        col.add(Ui.text(this, "Damit sich Link bei neuen Daten sofort öffnet, braucht die App diese Freigaben.", 16, muted = true), 8)
+        col.add(Ui.text(this, "Damit sich Linked bei neuen Daten sofort öffnet, braucht die App diese Freigaben.", 16, muted = true), 8)
         val nm = getSystemService(NotificationManager::class.java)
         col.add(row("Benachrichtigungen", nm.areNotificationsEnabled()) {
             startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
@@ -343,14 +343,46 @@ class MainActivity : Activity() {
             col.add(Ui.button(this, "Kachel in Schnelleinstellungen", true) {
                 try {
                     getSystemService(StatusBarManager::class.java).requestAddTileService(
-                        ComponentName(this, LinkTile::class.java), "Link", Icon.createWithResource(this, R.drawable.ic_stat), mainExecutor) { }
-                } catch (e: Exception) { Toast.makeText(this, "Zieh die Schnelleinstellungen auf und füge die Kachel Link über den Stift hinzu.", Toast.LENGTH_LONG).show() }
+                        ComponentName(this, LinkTile::class.java), "Linked", Icon.createWithResource(this, R.drawable.ic_stat), mainExecutor) { }
+                } catch (e: Exception) { Toast.makeText(this, "Zieh die Schnelleinstellungen auf und füge die Kachel Linked über den Stift hinzu.", Toast.LENGTH_LONG).show() }
             }, 16)
         }
         col.add(Ui.button(this, "Systemeinstellungen öffnen", false) {
             try { startActivity(Intent(Settings.ACTION_SETTINGS)) } catch (e: Exception) { }
         }, 8)
         col.add(Ui.text(this, "Auf dem Computer ist es die Taste ^. Du änderst sie in den Einstellungen der Windows-App.", 12, muted = true), 8)
+
+        col.add(Ui.text(this, "Update", 24, bold = true), 32)
+        val updInfo = Ui.text(this, "Version ${BuildConfig.VERSION_CODE}", 16, muted = true)
+        col.add(updInfo, 8)
+        col.add(Ui.button(this, "Nach Update suchen", false) {
+            updInfo.text = "Suche nach Update …"
+            Thread {
+                val remote = Updater.remoteVersion()
+                runOnUiThread {
+                    when {
+                        remote == null -> updInfo.text = "Konnte nicht prüfen (keine Verbindung?)."
+                        remote <= BuildConfig.VERSION_CODE -> updInfo.text = "Du hast schon die neueste Version."
+                        !Updater.canInstall(this) -> {
+                            updInfo.text = "Erlaube erst \"Apps installieren\" für Linked, dann nochmal versuchen."
+                            Updater.requestInstallPermission(this)
+                        }
+                        else -> {
+                            updInfo.text = "Lädt Update …"
+                            Thread {
+                                val ok = Updater.download(this) { p ->
+                                    runOnUiThread { updInfo.text = "Lädt Update … ${(p * 100).toInt()} %" }
+                                }
+                                runOnUiThread {
+                                    if (ok) { updInfo.text = "Installieren …"; Updater.install(this) }
+                                    else updInfo.text = "Herunterladen fehlgeschlagen."
+                                }
+                            }.start()
+                        }
+                    }
+                }
+            }.start()
+        }, 16)
 
         col.add(Ui.button(this, "Abmelden", false) {
             SyncService.stop(this)
@@ -364,9 +396,9 @@ class MainActivity : Activity() {
 
     /** Android erlaubt Apps nicht, die Seitentaste selbst zu belegen. Wir können nur den Weg dorthin zeigen. */
     private fun shortcutHelp(): String {
-        val head = "Link lässt sich am schnellsten über die Kachel in den Schnelleinstellungen starten. Die Seitentaste kann nur das System belegen, nicht eine App: "
+        val head = "Linked lässt sich am schnellsten über die Kachel in den Schnelleinstellungen starten. Die Seitentaste kann nur das System belegen, nicht eine App: "
         return if (Build.MANUFACTURER.equals("samsung", true))
-            head + "Einstellungen, Erweiterte Funktionen, Seitentaste, Doppelt drücken, App öffnen, Link wählen."
+            head + "Einstellungen, Erweiterte Funktionen, Seitentaste, Doppelt drücken, App öffnen, Linked wählen."
         else
             head + "Such in den Einstellungen nach Seitentaste, Ein-/Aus-Taste oder Tastenkürzel. Gibt es dort keine freie App-Auswahl, nimm die Kachel."
     }

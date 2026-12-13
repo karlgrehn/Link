@@ -26,7 +26,7 @@ class ShareActivity : Activity() {
         text = t
 
         if (Store.keys(this) == null) {
-            Toast.makeText(this, "Erst in Link anmelden", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Erst in Linked anmelden", Toast.LENGTH_LONG).show()
             startActivity(Intent(this, MainActivity::class.java))
             finish()
             return
