@@ -79,6 +79,7 @@ dialog .text{white-space:pre-wrap;word-break:break-word;max-height:50vh;overflow
     <button id="loginGo" class="primary">Anmelden</button>
     <button id="toggleMode" class="link">Neues Konto erstellen</button>
     <button id="forgot" class="link">Passwort vergessen</button>
+    <button id="loginBack" class="link">Zurück</button>
   </section>
 
   <section id="code" class="col hidden">
@@ -428,6 +429,7 @@ async function start(keyBytes) {
 $('introGo').onclick = () => { localStorage.setItem(LI, '1'); show('login'); };
 function loginMode() { $('loginTitle').textContent = signup ? 'Konto erstellen' : 'Anmelden'; $('loginGo').textContent = signup ? 'Konto erstellen' : 'Anmelden'; $('toggleMode').textContent = signup ? 'Ich habe schon ein Konto' : 'Neues Konto erstellen'; $('forgot').classList.toggle('hidden', signup); $('pw').autocomplete = signup ? 'new-password' : 'current-password'; }
 $('toggleMode').onclick = () => { signup = !signup; loginMode(); };
+$('loginBack').onclick = () => show('intro');
 async function done(r, errEl) {
   if (r.ok && r.key) { localStorage.setItem(LE, r.email || mail); pass = ''; return start(b64u.dec(r.key)); }
   if (r.ok && r.msg === 'verify') return gotoCode('verify');
