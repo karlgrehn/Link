@@ -79,6 +79,13 @@ dialog .text{white-space:pre-wrap;word-break:break-word;max-height:50vh;overflow
     <button id="loginGo" class="primary">Anmelden</button>
     <button id="toggleMode" class="link">Neues Konto erstellen</button>
     <button id="forgot" class="link">Passwort vergessen</button>
+    <button id="pairToggle" class="link">Mit Code von anderem Gerät anmelden</button>
+    <div id="pairBox" class="col hidden">
+      <p class="muted">Öffne auf dem anderen Gerät Einstellungen → Konto → „Gerät verbinden" und trag den Code hier ein.</p>
+      <input id="pairCode" type="text" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" aria-label="Konto-Code" autocomplete="off">
+      <p id="pairErr" class="small"></p>
+      <button id="pairGo" class="primary">Anmelden</button>
+    </div>
     <button id="loginBack" class="link">Zurück</button>
   </section>
 
@@ -127,7 +134,16 @@ dialog .text{white-space:pre-wrap;word-break:break-word;max-height:50vh;overflow
 
   <section id="settings" class="col hidden">
     <h2>Einstellungen</h2>
-    <div class="col" style="gap:8px"><b>Konto</b><p class="muted" id="acc"></p></div>
+    <div class="col" style="gap:8px"><b>Konto</b><p class="muted" id="acc"></p>
+      <button id="pairShowBtn">Gerät verbinden</button>
+      <div id="pairShowBox" class="col hidden">
+        <p class="muted">Öffne Link auf dem anderen Gerät, wähle „Mit Code von anderem Gerät anmelden" und trag diesen Code ein. Beide Geräte sind danach sofort verbunden.</p>
+        <div id="pairShowImg" class="qr"></div>
+        <p class="small" id="pairShowText" style="word-break:break-all"></p>
+        <button id="pairShowCopy" class="link">Code kopieren</button>
+        <p class="small">Wer diesen Code sieht, kommt in dein Konto. Zeig ihn nur deinen eigenen Geräten.</p>
+      </div>
+    </div>
     <div class="col" style="gap:0"><b id="hkHeading" style="margin-bottom:8px">Kurzbefehl</b>
       <div class="tog" data-hk="caret"><span>Taste ^</span><span class="off">Aus</span></div>
       <div class="tog" data-hk="combo"><span>Strg+Umschalt+T</span><span class="off">Aus</span></div>
@@ -451,6 +467,14 @@ $('loginGo').onclick = async () => {
   await done(r, $('loginErr'));
 };
 $('pw').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('loginGo').click(); });
+$('pairToggle').onclick = () => { $('pairBox').classList.toggle('hidden'); $('pairErr').textContent = ''; };
+$('pairGo').onclick = async () => {
+  const bytes = await parseKey($('pairCode').value);
+  if (!bytes) { $('pairErr').textContent = 'Das ist kein gültiger Konto-Code.'; return; }
+  $('pairGo').disabled = true; $('pairErr').textContent = 'Einen Moment';
+  await start(bytes);
+};
+$('pairCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('pairGo').click(); });
 $('forgot').onclick = async () => {
   mail = $('em').value.trim();
   if (!mail.includes('@')) { $('loginErr').textContent = 'Trag oben deine E-Mail ein.'; return; }
@@ -547,6 +571,14 @@ $('wipeNow').onclick = async () => {
   setTimeout(() => ($('wipeInfo').textContent = ''), 3000);
 };
 $('privacyLink').onclick = () => D.openPrivacy();
+$('pairShowBtn').onclick = async () => {
+  if (!session) return;
+  const text = await keyText(session.keyBytes);
+  $('pairShowImg').innerHTML = qrSvg(text);
+  $('pairShowText').textContent = text;
+  $('pairShowBox').classList.remove('hidden');
+};
+$('pairShowCopy').onclick = async () => { if (session) copy(await keyText(session.keyBytes), $('pairShowCopy')); };
 $('toSettings').onclick = () => { paintSettings(); show('settings'); };
 $('back').onclick = () => show('home');
 $('logout').onclick = () => {

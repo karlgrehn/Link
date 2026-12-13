@@ -60,6 +60,7 @@
             android:turnScreenOn="true" />
 
         <activity android:name=".QrActivity" android:exported="false" android:excludeFromRecents="true" />
+        <activity android:name=".PairActivity" android:exported="false" android:excludeFromRecents="true" />
         <activity android:name=".VoiceActivity" android:exported="true" android:excludeFromRecents="true" />
 
         <service

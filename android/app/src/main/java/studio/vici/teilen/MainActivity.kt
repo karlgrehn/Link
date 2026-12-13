@@ -109,6 +109,18 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == 5 && resultCode == RESULT_OK) openDrop(data?.getStringExtra("key") ?: "")
+        if (requestCode == 6 && resultCode == RESULT_OK) pairFromScan(data?.getStringExtra("key") ?: "")
+    }
+
+    /** QR-Code aus den Einstellungen des Zweitgeräts: Konto-Schlüssel direkt übernehmen, ohne E-Mail/Passwort. */
+    private fun pairFromScan(text: String) {
+        val key = Core.parseKey(text)
+        if (key == null) {
+            Toast.makeText(this, "Das ist kein gültiger Konto-Code.", Toast.LENGTH_LONG).show()
+            return
+        }
+        Store.setKey(this, key)
+        enterHome()
     }
 
     /** QR-Code aus „In der Nähe teilen“: Adresse …/link/d#ID.SCHLÜSSEL */
@@ -181,6 +193,9 @@ class MainActivity : Activity() {
             email = em.text.toString().trim()
             if (!email.contains("@")) { err.text = "Trag oben deine E-Mail ein."; return@link }
             Auth.resend(email, "forget-password") { ok, m -> if (ok) { screen = Screen.RESET; render() } else err.text = m }
+        }, 0)
+        if (!signup) col.add(Ui.link(this, "Mit QR-Code anmelden") {
+            startActivityForResult(Intent(this, ScanActivity::class.java), 6)
         }, 0)
         return root
     }
@@ -295,6 +310,9 @@ class MainActivity : Activity() {
 
         col.add(Ui.text(this, "Konto", 24, bold = true), 32)
         col.add(Ui.text(this, Store.email(this) + "\nGerät: " + Build.MODEL, 16, muted = true), 8)
+        col.add(Ui.button(this, "Auf anderes Gerät übertragen", false) {
+            startActivity(Intent(this, PairActivity::class.java))
+        }, 16)
 
         col.add(Ui.text(this, "Empfang", 24, bold = true), 32)
         col.add(toggle("Fenster automatisch öffnen", Store.flag(this, "autoopen", true)) { Store.setFlag(this, "autoopen", it) }, 8)
