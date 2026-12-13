@@ -6,7 +6,7 @@ const path = require('path');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 
-let win, tray, quitting = false, hook = null, lastTeamText = '';
+let win, tray, quitting = false, hook = null, lastTeamText = '', quickSendActive = false;
 const icon = () => nativeImage.createFromPath(path.join(__dirname, 'icon.png'));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function notify(title, body) { if (Notification.isSupported()) new Notification({ title, body }).show(); }
@@ -40,6 +40,7 @@ function createWindow() {
 }
 
 function showWin() {
+  quickSendActive = false;
   if (!win) return;
   if (win.isMinimized()) win.restore();
   win.show();
@@ -48,9 +49,11 @@ function showWin() {
   setTimeout(() => win && win.setAlwaysOnTop(false), 400);
 }
 
-// Kurzbefehl: Fenster nach vorn, Zwischenablage steht schon im Feld, Strg+Enter sendet
+// Kurzbefehl: Fenster nach vorn, Zwischenablage steht schon im Feld, Strg+Enter sendet.
+// Nur in diesem Fall soll sich das Fenster nach dem Senden wieder von selbst verstecken.
 function quickSend() {
   showWin();
+  quickSendActive = true;
   const t = clipboard.readText().trim();
   if (t && win) win.webContents.executeJavaScript(`window.teilenPrefill && window.teilenPrefill(${JSON.stringify(t)})`).catch(() => {});
 }
@@ -146,7 +149,11 @@ ipcMain.handle('auth:reset', wrapAuth(async (a) => {
   const r = await aj('POST', '/email-otp/reset-password', { email: a.email, otp: String(a.otp).trim(), password: a.password });
   return ok(r) ? signInNow(a.email, a.password) : { ok: false, msg: msg(r) };
 }));
-ipcMain.on('sent', () => setTimeout(() => win && win.hide(), 700));
+ipcMain.on('sent', () => {
+  if (!quickSendActive) return; // normales Senden im geöffneten Fenster soll es NICHT verstecken
+  quickSendActive = false;
+  setTimeout(() => win && win.hide(), 700);
+});
 app.on('second-instance', showWin);
 
 // ---------- Taste ^ (nur Windows, abfangen mit Tastatur-Hook) ----------
