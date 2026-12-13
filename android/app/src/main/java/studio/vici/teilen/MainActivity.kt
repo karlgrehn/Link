@@ -22,9 +22,11 @@ import org.json.JSONObject
 import studio.vici.teilen.Ui.add
 
 class MainActivity : Activity() {
-    private enum class Screen { INTRO, LOGIN, VERIFY, RESET, HOME, SETTINGS }
+    private enum class Screen { INTRO, LOGIN, VERIFY, RESET, HOME, SETTINGS, LOCK }
 
     private var screen = Screen.INTRO
+    private var preLockScreen = Screen.HOME
+    private var bioUnlocked = false
     private var statusView: TextView? = null
     private var listBox: LinearLayout? = null
     private var draft = ""
@@ -50,11 +52,31 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (needsUnlock()) {
+            preLockScreen = screen
+            screen = Screen.LOCK
+            render()
+            requestUnlock()
+            return
+        }
+        resumeBody()
+    }
+
+    private fun resumeBody() {
         Bus.visible = true
         Bus.listener = { refresh() }
         if (screen == Screen.HOME) SyncService.start(this)
         if (screen == Screen.SETTINGS) render()
         refresh()
+    }
+
+    private fun needsUnlock(): Boolean =
+        (screen == Screen.HOME || screen == Screen.SETTINGS) && Store.flag(this, "biolock", false) && !bioUnlocked && Biometric.available(this)
+
+    private fun requestUnlock() {
+        Biometric.prompt(this) { ok ->
+            if (ok) { bioUnlocked = true; screen = preLockScreen; render(); resumeBody() }
+        }
     }
 
     /** Kommt man über Kachel oder Kurzbefehl hierher, liegt der Text meist schon in der Zwischenablage. */
@@ -72,6 +94,7 @@ class MainActivity : Activity() {
     override fun onPause() {
         Bus.visible = false
         Bus.listener = null
+        bioUnlocked = false
         super.onPause()
     }
 
@@ -102,6 +125,7 @@ class MainActivity : Activity() {
             Screen.RESET -> codeView(true)
             Screen.HOME -> homeView()
             Screen.SETTINGS -> settingsView()
+            Screen.LOCK -> lockView()
         })
         refresh()
     }
@@ -245,6 +269,14 @@ class MainActivity : Activity() {
     }
 
     // ---------- Start ----------
+    private fun lockView(): View {
+        val (root, col) = Ui.page(this)
+        col.add(Ui.text(this, "Linked", 40, bold = true))
+        col.add(Ui.text(this, "Gesperrt. Entsperre mit Fingerabdruck oder Gesichtserkennung.", 16, muted = true), 16)
+        col.add(Ui.button(this, "Entsperren", true) { requestUnlock() }, 24)
+        return root
+    }
+
     private fun homeView(): View {
         val (root, col) = Ui.page(this)
         val titleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
@@ -328,6 +360,9 @@ class MainActivity : Activity() {
         col.add(Ui.button(this, "Auf anderes Gerät übertragen", false) {
             startActivity(Intent(this, PairActivity::class.java))
         }, 16)
+        if (Biometric.available(this)) {
+            col.add(toggle("Mit Fingerabdruck/Gesichtserkennung entsperren", Store.flag(this, "biolock", false)) { Store.setFlag(this, "biolock", it) }, 8)
+        }
 
         col.add(Ui.text(this, "Empfang", 24, bold = true), 32)
         col.add(toggle("Fenster automatisch öffnen", Store.flag(this, "autoopen", true)) { Store.setFlag(this, "autoopen", it) }, 8)
