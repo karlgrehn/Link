@@ -35,6 +35,9 @@ adb('install', '-r', 'android/app/build/outputs/apk/release/app-release.apk')
 start(); find('Ohne Konto nutzen'); shot('1-start')
 tap('Ohne Konto nutzen'); find('Empfangen'); shot('2-senden-empfangen')
 tap('Text eintippen oder Dateien wählen'); sh("input text 'Hallo%svom%sHandy'"); sh('input keyevent 4'); time.sleep(1)
+find('Hallo vom Handy')
+sh('cmd uimode night yes'); time.sleep(3); find('Hallo vom Handy'); shot('2-dunkel')  # Text übersteht den Neustart der Seite
+sh('cmd uimode night no'); time.sleep(3); find('Hallo vom Handy')
 tap('Teilen')
 phrase = label(find(r'^[a-z]+( [a-z]+){6}$', exact=False)); print('Satz vom Handy:', phrase); shot('3-satz-und-code')
 got = node('open', phrase); print('Web liest:', got); assert 'Hallo vom Handy' in got

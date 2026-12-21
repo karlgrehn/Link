@@ -40,8 +40,18 @@ class MainActivity : Activity() {
         Drop.loadWords { assets.open("words.txt") }
         // Ohne Konto geht es nach dem ersten Mal direkt auf die Startseite.
         screen = if (signedIn() || Store.seenIntro(this)) Screen.HOME else Screen.LOGIN
+        draft = savedInstanceState?.getString("draft") ?: ""
         connect()
         render()
+        @Suppress("DEPRECATION")
+        savedInstanceState?.getParcelableArrayList<android.net.Uri>("files")?.let { if (it.isNotEmpty()) addFiles(it) }
+    }
+
+    /** Android startet die Seite neu, z. B. beim Wechsel auf Dunkel. Eingaben dürfen dabei nicht verloren gehen. */
+    override fun onSaveInstanceState(out: Bundle) {
+        super.onSaveInstanceState(out)
+        out.putString("draft", (homeInput?.text?.toString() ?: draft).take(100_000))
+        out.putParcelableArrayList("files", ArrayList(files.map { it.first }))
     }
 
     private fun signedIn() = Store.keyBytes(this) != null
