@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, globalShortcut, clipboard, ipcMain, nativeImage, Notification, screen, shell } = require('electron');
+const { app, BrowserWindow, Tray, Menu, globalShortcut, clipboard, ipcMain, nativeImage, Notification, screen, shell, nativeTheme } = require('electron');
 const https = require('https');
 const { spawn } = require('child_process');
 const fs = require('fs');
@@ -28,7 +28,7 @@ let settings = { ...DEFAULTS };
 function createWindow() {
   win = new BrowserWindow({
     width: 460, height: 760, minWidth: 360, minHeight: 480, show: false,
-    title: 'Linked', icon: icon(), autoHideMenuBar: true, backgroundColor: '#FFFFFF',
+    title: 'Linked', icon: icon(), autoHideMenuBar: true, backgroundColor: nativeTheme.shouldUseDarkColors ? '#141412' : '#FFFFFF',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true, nodeIntegration: false, sandbox: true,
@@ -70,6 +70,7 @@ ipcMain.on('received', (_e, payload) => {
   else popup(text, { discardId: ts || null });
 });
 ipcMain.on('live', () => { if (win && !win.isVisible()) win.showInactive(); });
+ipcMain.on('open-web', () => { shell.openExternal('https://vici-studios.vercel.app/link'); });
 ipcMain.on('open-privacy', () => { shell.openExternal('https://vici-studios.vercel.app/datenschutz.html'); });
 ipcMain.on('dictated', (_e, text) => {
   if (typeof text !== 'string' || !text) return;

@@ -1,0 +1,18 @@
+{
+  "installCommand": "true",
+  "buildCommand": "sh linked.sh",
+  "framework": null,
+  "outputDirectory": "src/site",
+  "cleanUrls": true,
+  "rewrites": [
+    { "source": "/link/d", "destination": "/link" },
+    { "source": "/auth/:p*", "destination": "/api/auth?p=:p*" },
+    { "source": "/rest/:p*", "destination": "/api/rest?p=:p*" },
+    { "source": "/silence/privacy", "destination": "https://silence-support.vercel.app/privacy" }
+  ],
+  "redirects": [
+    { "source": "/downloads", "destination": "/#apps", "permanent": false },
+    { "source": "/silence/download/windows", "destination": "https://silence-support.vercel.app/Stille.exe", "permanent": false },
+    { "source": "/link/download/windows", "destination": "https://github.com/karlgrehn/Link/releases/download/aktuell/Linked-Setup.exe", "permanent": false }
+  ]
+}

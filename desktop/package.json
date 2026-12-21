@@ -26,6 +26,8 @@
       "popup-preload.js",
       "app.html",
       "popup.html",
+      "words.js",
+      "core.js",
       "icon.png",
       "fonts/*.woff2"
     ],

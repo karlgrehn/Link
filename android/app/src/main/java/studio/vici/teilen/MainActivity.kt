@@ -22,9 +22,9 @@ import org.json.JSONObject
 import studio.vici.teilen.Ui.add
 
 class MainActivity : Activity() {
-    private enum class Screen { INTRO, LOGIN, VERIFY, RESET, HOME, SETTINGS, LOCK }
+    private enum class Screen { LOGIN, VERIFY, RESET, HOME, SETTINGS, LOCK }
 
-    private var screen = Screen.INTRO
+    private var screen = Screen.LOGIN
     private var preLockScreen = Screen.HOME
     private var bioUnlocked = false
     private var statusView: TextView? = null
@@ -37,17 +37,22 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Ui.styleWindow(this)
+        Drop.loadWords { assets.open("words.txt") }
+        // Ohne Konto geht es nach dem ersten Mal direkt auf die Startseite.
+        screen = if (signedIn() || Store.seenIntro(this)) Screen.HOME else Screen.LOGIN
+        connect()
+        render()
+    }
+
+    private fun signedIn() = Store.keyBytes(this) != null
+
+    /** Verbindung und Benachrichtigungen braucht nur, wer ein Konto hat. */
+    private fun connect() {
+        if (!signedIn()) return
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
-        screen = when {
-            Store.keyBytes(this) != null -> Screen.HOME
-            Store.seenIntro(this) -> Screen.LOGIN
-            else -> Screen.INTRO
-        }
-        if (screen == Screen.HOME) SyncService.start(this)
-        render()
+        SyncService.start(this)
     }
 
     override fun onResume() {
@@ -65,13 +70,13 @@ class MainActivity : Activity() {
     private fun resumeBody() {
         Bus.visible = true
         Bus.listener = { refresh() }
-        if (screen == Screen.HOME) SyncService.start(this)
+        if (screen == Screen.HOME && signedIn()) SyncService.start(this)
         if (screen == Screen.SETTINGS) render()
         refresh()
     }
 
     private fun needsUnlock(): Boolean =
-        (screen == Screen.HOME || screen == Screen.SETTINGS) && Store.flag(this, "biolock", false) && !bioUnlocked && Biometric.available(this)
+        (screen == Screen.HOME || screen == Screen.SETTINGS) && signedIn() && Store.flag(this, "biolock", false) && !bioUnlocked && Biometric.available(this)
 
     private fun requestUnlock() {
         Biometric.prompt(this) { ok ->
@@ -83,7 +88,7 @@ class MainActivity : Activity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         val input = homeInput
-        if (!hasFocus || screen != Screen.HOME || input == null || input.text.isNotEmpty()) return
+        if (!hasFocus || screen != Screen.HOME || input == null || input.text.isNotEmpty() || files.isNotEmpty() || !signedIn()) return
         try {
             val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
             val t = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()?.trim().orEmpty()
@@ -103,23 +108,23 @@ class MainActivity : Activity() {
         when (screen) {
             Screen.SETTINGS -> { screen = Screen.HOME; render() }
             Screen.VERIFY, Screen.RESET -> { screen = Screen.LOGIN; render() }
-            Screen.LOGIN -> { screen = Screen.INTRO; render() }
+            Screen.LOGIN -> if (Store.seenIntro(this)) { screen = Screen.HOME; render() } else super.onBackPressed()
             else -> super.onBackPressed()
         }
     }
 
     private fun refresh() {
         statusView?.let {
-            it.text = when (Bus.status) { Status.ON -> "Verbunden"; Status.CONNECTING -> "Verbinde"; Status.OFF -> "Getrennt" } +
+            it.text = if (!signedIn()) "" else when (Bus.status) { Status.ON -> "Verbunden"; Status.CONNECTING -> "Verbinde"; Status.OFF -> "Getrennt" } +
                 "  ·  " + Store.email(this)
         }
         listBox?.let { fillList(it) }
     }
 
     private fun render() {
-        statusView = null; listBox = null; homeInput = null
+        statusView = null; listBox = null; homeInput = null; filesBox = null
+        Ui.styleWindow(this, onField = screen == Screen.HOME)
         setContentView(when (screen) {
-            Screen.INTRO -> introView()
             Screen.LOGIN -> loginView()
             Screen.VERIFY -> codeView(false)
             Screen.RESET -> codeView(true)
@@ -133,7 +138,11 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == 5 && resultCode == RESULT_OK) openDrop(data?.getStringExtra("key") ?: "")
+        if (requestCode == 5 && resultCode == RESULT_OK) {
+            val t = data?.getStringExtra("key") ?: ""
+            if (Drop.parseUrl(t) != null) startActivity(Intent(this, DropActivity::class.java).putExtra("url", t)) else pairFromScan(t)
+        }
+        if (requestCode == 8 && resultCode == RESULT_OK && data != null) addFiles(QrActivity.uris(data).ifEmpty { listOfNotNull(data.data) })
         if (requestCode == 6 && resultCode == RESULT_OK) pairFromScan(data?.getStringExtra("key") ?: "")
     }
 
@@ -148,49 +157,14 @@ class MainActivity : Activity() {
         enterHome()
     }
 
-    /** QR-Code aus „In der Nähe teilen“: Adresse …/link/d#ID.SCHLÜSSEL */
-    private fun openDrop(url: String) {
-        val m = Regex("/link/d#([A-Za-z0-9_-]{16})\\.([A-Za-z0-9_-]{43})").find(url) ?: return
-        Toast.makeText(this, "Hole Daten", Toast.LENGTH_SHORT).show()
-        Thread {
-            val text = try {
-                val blob = Api.dropGet(m.groupValues[1])
-                if (blob == null) null else JSONObject(Core.decrypt(Core.unb64u(m.groupValues[2]), blob)).optString("d")
-            } catch (e: Exception) { null }
-            runOnUiThread {
-                if (text.isNullOrEmpty()) Toast.makeText(this, "Der Code ist abgelaufen oder ungültig.", Toast.LENGTH_LONG).show()
-                else startActivity(Intent(this, ReceiveActivity::class.java).putExtra("text", text).putExtra("from", "QR-Code"))
-            }
-        }.start()
-    }
-
-    // ---------- Einführung ----------
-    private fun introView(): View {
-        val (root, col) = Ui.page(this)
-        col.add(Ui.text(this, "Linked", 40, bold = true))
-        col.add(Ui.text(this, "Text und Links von einem Gerät aufs andere. Ohne Umweg.", 24, bold = true), 24)
-        val points = listOf(
-            "Teilen" to "Im Teilen-Menü Linked wählen. Alle deine Geräte bekommen es sofort.",
-            "Empfangen" to "Auf dem Computer öffnet sich ein Fenster zum Kopieren oder Speichern.",
-            "Sprechen" to "Diktiere am Handy. Der Text erscheint live am Computer.",
-            "In der Nähe" to "Mit einem QR-Code gibst du Text an Leute weiter, die Linked nicht haben.",
-        )
-        for ((h, t) in points) {
-            col.add(Ui.divider(this), 16); (col.getChildAt(col.childCount - 1)).layoutParams.height = Ui.dp(this, 1)
-            col.add(Ui.text(this, h, 16, bold = true), 16)
-            col.add(Ui.text(this, t, 16, muted = true), 4)
-        }
-        col.add(Ui.text(this, "Du meldest dich mit demselben Konto an wie in Silence und den anderen Apps von vici.studios. Auf dem Computer nutzt du Linked mit demselben Konto. Alles wird nach 12 Stunden gelöscht.", 16), 32)
-        col.add(Ui.button(this, "Weiter", true) { Store.setSeenIntro(this); screen = Screen.LOGIN; render() }, 24)
-        return root
-    }
-
     // ---------- Anmelden ----------
     private fun loginView(): View {
         val (root, col) = Ui.page(this)
-        col.add(Ui.text(this, "Linked", 40, bold = true))
-        col.add(Ui.text(this, if (signup) "Konto erstellen" else "Anmelden", 24, bold = true), 24)
-        col.add(Ui.text(this, "Dasselbe Konto wie in Silence.", 16, muted = true), 8)
+        col.add(brand(Ui.palette(this).accent, Ui.palette(this).text))
+        col.add(Ui.text(this, "Teilen geht auch ohne Konto, mit einem Satz oder QR-Code.", 16, muted = true), 16)
+        col.add(Ui.flow(this, Ui.pill(this, "Ohne Konto nutzen", Ui.palette(this).field, -1) { Store.setSeenIntro(this); screen = Screen.HOME; render() }), 16)
+        col.add(Ui.text(this, if (signup) "Konto erstellen" else "Anmelden", 24, bold = true), 40)
+        col.add(Ui.text(this, "Dann landet alles sofort auf deinen eigenen Geräten. Dasselbe Konto wie in Silence.", 16, muted = true), 8)
         val em = Ui.field(this, "E-Mail", 1, kind = "email"); em.setText(email)
         val pwf = Ui.field(this, "Passwort", 1, kind = "password")
         col.add(em, 24); col.add(pwf, 8)
@@ -212,7 +186,7 @@ class MainActivity : Activity() {
             }
             if (signup) Auth.signUp(email, pw, done) else Auth.signIn(this, email, pw, done)
         }
-        col.add(go, 16)
+        col.add(Ui.flow(this, go), 16)
         col.add(Ui.link(this, if (signup) "Ich habe schon ein Konto" else "Neues Konto erstellen") { signup = !signup; email = em.text.toString(); render() }, 8)
         if (!signup) col.add(Ui.link(this, "Passwort vergessen") {
             email = em.text.toString().trim()
@@ -253,7 +227,7 @@ class MainActivity : Activity() {
             if (reset) Auth.reset(this, email, code.text.toString(), npw.text.toString(), done)
             else Auth.verify(this, email, pw, code.text.toString(), done)
         }
-        col.add(go, 16)
+        col.add(Ui.flow(this, go), 16)
         col.add(Ui.link(this, "Code erneut senden") {
             Auth.resend(email, if (reset) "forget-password" else "email-verification") { ok, m -> err.text = if (ok) "Gesendet." else m }
         }, 8)
@@ -263,55 +237,130 @@ class MainActivity : Activity() {
 
     private fun enterHome() {
         pw = ""
+        Store.setSeenIntro(this)
         screen = Screen.HOME
-        SyncService.start(this)
+        connect()
         render()
     }
 
     // ---------- Start ----------
     private fun lockView(): View {
         val (root, col) = Ui.page(this)
-        col.add(Ui.text(this, "Linked", 40, bold = true))
+        col.add(brand(Ui.palette(this).accent, Ui.palette(this).text))
         col.add(Ui.text(this, "Gesperrt. Entsperre mit Fingerabdruck oder Gesichtserkennung.", 16, muted = true), 16)
-        col.add(Ui.button(this, "Entsperren", true) { requestUnlock() }, 24)
+        col.add(Ui.flow(this, Ui.button(this, "Entsperren", true) { requestUnlock() }), 24)
         return root
     }
 
-    private fun homeView(): View {
-        val (root, col) = Ui.page(this)
-        val titleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
-        titleRow.addView(Ui.text(this, "Linked", 40, bold = true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        titleRow.addView(Ui.button(this, "+", false) { startActivity(Intent(this, PairActivity::class.java)) })
-        col.add(titleRow)
-        val st = Ui.text(this, "", 12, muted = true)
-        statusView = st
-        col.add(st, 8)
-        col.add(Ui.text(this, "Melde dich am Computer mit demselben Konto an. Dann sind beide Geräte verbunden.", 16, muted = true), 16)
+    /** Logo und Name, wie im Kopf der Webseite. */
+    private fun brand(mark: Int, color: Int): LinearLayout = LinearLayout(this).apply {
+        gravity = android.view.Gravity.CENTER_VERTICAL
+        minimumHeight = Ui.dp(this@MainActivity, 48)
+        addView(android.widget.ImageView(context).apply { setImageResource(R.drawable.ic_stat); setColorFilter(mark) }, LinearLayout.LayoutParams(Ui.dp(context, 28), Ui.dp(context, 28)))
+        addView(Ui.text(context, "Linked", 24, bold = true).apply { setTextColor(color); setPadding(Ui.dp(context, 8), 0, 0, 0) }, LinearLayout.LayoutParams(0, -2, 1f))
+    }
 
-        val input = Ui.field(this, "Text oder Link einfügen", 4)
+    private var files = listOf<Pair<Uri, Drop.Source>>()
+    private var filesBox: LinearLayout? = null
+    private var homeInfo: TextView? = null
+
+    private fun addFiles(uris: List<Uri>) {
+        Thread {
+            val add = uris.mapNotNull { u -> try { u to QrActivity.source(this, u) } catch (e: Exception) { null } }
+            runOnUiThread {
+                files = files + add
+                homeInfo?.text = when {
+                    add.size < uris.size -> "Eine Datei ließ sich nicht lesen."
+                    files.size > Drop.MAX_FILES -> Drop.explain(Drop.Fail("too_many"))
+                    files.sumOf { it.second.size } > Drop.MAX_BYTES -> Drop.explain(Drop.Fail("too_big"))
+                    else -> ""
+                }
+                fillFiles()
+            }
+        }.start()
+    }
+
+    private fun fillFiles() {
+        val box = filesBox ?: return
+        box.removeAllViews()
+        for (f in files) box.add(Ui.fileRow(this, f.second.name, f.second.size, -1, Ui.iconButton(this, R.drawable.ic_close, "${f.second.name} entfernen", -1) { files = files - f; fillFiles() }))
+    }
+
+    private fun homeView(): View {
+        val p = Ui.palette(this)
+        val white = -1
+        val (root, top, low) = Ui.fieldPage(this)
+
+        // Senden, auf der Farbfläche
+        val head = brand(white, white)
+        if (signedIn()) head.addView(Ui.iconButton(this, R.drawable.ic_add, "Gerät verbinden", white) { startActivity(Intent(this, PairActivity::class.java)) })
+        val input = Ui.plainField(this, "Text eintippen oder Dateien wählen", white, 0xD9FFFFFF.toInt(), 4)
+        head.addView(Ui.iconButton(this, R.drawable.ic_settings, "Einstellungen", white) { draft = input.text.toString(); screen = Screen.SETTINGS; render() }.also {
+            (it.layoutParams as? ViewGroup.MarginLayoutParams)?.rightMargin = -Ui.dp(this, 12)
+        })
+        top.add(head)
+        val st = Ui.text(this, "", 14).apply { setTextColor(white) }
+        statusView = st
+        if (signedIn()) top.add(st)
         homeInput = input
         input.setText(draft)
-        col.add(input, 24)
-        val info = Ui.text(this, "", 12, muted = true)
-        col.add(Ui.button(this, "An alle Geräte senden", true) {
+        top.add(input, 16)
+        val fb = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        filesBox = fb
+        top.add(fb, 8)
+        fillFiles()
+        val info = Ui.text(this, "", 14).apply { setTextColor(white) }
+        homeInfo = info
+        top.add(info, 8)
+        fun ready(): String? {
             val t = input.text.toString().trim()
-            if (t.isNotEmpty()) sendText(t, input, info)
-        }, 16)
-        col.add(info, 8)
-        col.add(Ui.pair(this,
-            Ui.button(this, "Sprechen", false) { startActivity(Intent(this, VoiceActivity::class.java)) },
-            Ui.button(this, "QR-Code", false) {
-                val t = input.text.toString().trim()
-                if (t.isEmpty()) info.text = "Schreib oben zuerst einen Text." else startActivity(Intent(this, QrActivity::class.java).putExtra("text", t))
-            }), 8)
-        col.add(Ui.link(this, "QR-Code von jemandem scannen") { startActivityForResult(Intent(this, ScanActivity::class.java), 5) }, 8)
+            if (t.isEmpty() && files.isEmpty()) { info.text = "Tipp etwas ein oder wähle eine Datei."; return null }
+            return t
+        }
+        fun share(own: Boolean) {
+            val t = ready() ?: return
+            if (own && files.isEmpty()) { sendText(t, input, info); return }
+            QrActivity.start(this, t, files.map { it.first }, own)
+            input.setText(""); draft = ""; files = emptyList(); fillFiles(); info.text = ""
+        }
+        val dark = 0xFF141412.toInt()
+        val pick = Ui.action(this, R.drawable.ic_attach, "Dateien wählen", white) {
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), 8)
+        }
+        if (signedIn()) {
+            top.add(Ui.flow(this, pick, Ui.action(this, R.drawable.ic_mic, "Sprechen", white) { startActivity(Intent(this, VoiceActivity::class.java)) }), 8)
+            top.add(Ui.flow(this, Ui.pill(this, "An meine Geräte", white, dark) { share(true) }, Ui.action(this, R.drawable.ic_share, "Teilen", white) { share(false) }), 8)
+        } else top.add(Ui.flow(this, pick, Ui.pill(this, "Teilen", white, dark) { share(false) }), 8)
 
-        col.add(Ui.text(this, "Empfangen", 24, bold = true), 32)
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        listBox = box
-        col.add(box, 8)
+        // Empfangen, auf dem Hintergrund
+        low.add(Ui.text(this, "Empfangen", 24, bold = true))
+        low.add(Ui.text(this, "Tippe die sieben Wörter ein, die das andere Gerät zeigt.", 16, muted = true), 8)
+        val phrase = Ui.plainField(this, "quiet foxes paint golden lamps near rivers", p.text, (p.muted and 0xFFFFFF) or 0xC0000000.toInt(), 1).apply {
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            textLocale = java.util.Locale.ENGLISH
+        }
+        low.add(phrase, 8)
+        low.add(Ui.divider(this)); low.getChildAt(low.childCount - 1).apply { setBackgroundColor(p.muted); layoutParams.height = Ui.dp(this@MainActivity, 1) }
+        val err = Ui.text(this, "", 14, muted = true)
+        low.add(err, 8)
+        low.add(Ui.flow(this,
+            Ui.pill(this, "Öffnen", p.text, p.bg) {
+                val (ok, why) = Drop.readPhrase(phrase.text.toString())
+                err.text = why ?: ""
+                if (ok != null) { phrase.setText(""); startActivity(Intent(this, DropActivity::class.java).putExtra("phrase", ok)) }
+            },
+            Ui.action(this, R.drawable.ic_scan, "Code scannen", p.text) { startActivityForResult(Intent(this, ScanActivity::class.java), 5) }), 8)
 
-        col.add(Ui.link(this, "Einstellungen") { draft = input.text.toString(); screen = Screen.SETTINGS; render() }, 24)
+        if (signedIn()) {
+            low.add(Ui.text(this, "Zuletzt auf deinen Geräten", 16, bold = true), 40)
+            val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            listBox = box
+            low.add(box, 8)
+        } else {
+            low.add(Ui.divider(this), 32); low.getChildAt(low.childCount - 1).layoutParams.height = Ui.dp(this, 1)
+            low.add(Ui.text(this, "Mit Konto landet alles sofort auf deinen eigenen Geräten.", 16, muted = true), 24)
+            low.add(Ui.flow(this, Ui.action(this, R.drawable.ic_devices, "Anmelden", p.accent) { draft = input.text.toString(); screen = Screen.LOGIN; render() }), 4)
+        }
         return root
     }
 
@@ -342,21 +391,30 @@ class MainActivity : Activity() {
         for (it in items) {
             box.add(Ui.divider(this), 0)
             (box.getChildAt(box.childCount - 1)).layoutParams.height = Ui.dp(this, 1)
-            box.add(Ui.text(this, it.text, 16), 16)
+            box.add(Ui.text(this, it.text.replace(Regex(": https://\\S+/link/d#\\S+"), ""), 16), 16)
             box.add(Ui.text(this, "${it.from} · ${fmt.format(java.util.Date(it.ts))}", 12, muted = true), 8)
-            box.add(Ui.pair(this, Ui.button(this, "Kopieren", false) { Ui.copy(this, it.text) }, Ui.button(this, "Speichern", false) { Files.save(this, it.text) }), 8)
-            box.add(View(this), 0)
-            (box.getChildAt(box.childCount - 1)).layoutParams.height = Ui.dp(this, 16)
+            val p = Ui.palette(this)
+            val drop = Drop.parseUrl(it.text) != null
+            box.add(Ui.flow(this,
+                if (drop) Ui.action(this, R.drawable.ic_download, "Dateien holen", p.accent) { startActivity(Intent(this, DropActivity::class.java).putExtra("url", it.text)) }
+                else Ui.action(this, R.drawable.ic_copy, "Kopieren", p.text) { Ui.copy(this, it.text) },
+                Ui.action(this, 0, "Speichern", p.text) { Files.save(this, it.text) }.apply { visibility = if (drop) View.GONE else View.VISIBLE }), 4)
         }
     }
 
     // ---------- Einstellungen ----------
     private fun settingsView(): View {
         val (root, col) = Ui.page(this)
-        col.add(Ui.text(this, "Einstellungen", 40, bold = true))
+        col.add(Ui.bar(this, "Einstellungen") { screen = Screen.HOME; render() })
 
-        col.add(Ui.text(this, "Konto", 24, bold = true), 32)
-        col.add(Ui.text(this, Store.email(this) + "\nGerät: " + Build.MODEL, 16, muted = true), 8)
+        col.add(Ui.text(this, "Konto", 16, bold = true), 32)
+        if (!signedIn()) {
+            col.add(Ui.text(this, "Du nutzt Linked ohne Konto. Mit Konto landet alles sofort auf deinen eigenen Geräten.", 16, muted = true), 8)
+            col.add(Ui.flow(this, Ui.pill(this, "Anmelden", Ui.palette(this).text, Ui.palette(this).bg) { screen = Screen.LOGIN; render() }), 16)
+            update(col)
+            return root
+        }
+        col.add(Ui.text(this, listOf(Store.email(this), "Gerät: " + Build.MODEL).filter { it.isNotEmpty() }.joinToString("\n"), 16, muted = true), 8)
         col.add(Ui.button(this, "Auf anderes Gerät übertragen", false) {
             startActivity(Intent(this, PairActivity::class.java))
         }, 16)
@@ -364,12 +422,12 @@ class MainActivity : Activity() {
             col.add(toggle("Mit Fingerabdruck/Gesichtserkennung entsperren", Store.flag(this, "biolock", false)) { Store.setFlag(this, "biolock", it) }, 8)
         }
 
-        col.add(Ui.text(this, "Empfang", 24, bold = true), 32)
+        col.add(Ui.text(this, "Empfang", 16, bold = true), 32)
         col.add(toggle("Fenster automatisch öffnen", Store.flag(this, "autoopen", true)) { Store.setFlag(this, "autoopen", it) }, 8)
         col.add(toggle("Empfangenes automatisch kopieren", Store.flag(this, "autocopy", false)) { Store.setFlag(this, "autocopy", it) }, 0)
         col.add(Ui.text(this, "Alles, was du sendest, liegt höchstens 12 Stunden verschlüsselt auf dem Server.", 12, muted = true), 8)
 
-        col.add(Ui.text(this, "Freigaben", 24, bold = true), 32)
+        col.add(Ui.text(this, "Freigaben", 16, bold = true), 32)
         col.add(Ui.text(this, "Damit sich Linked bei neuen Daten sofort öffnet, braucht die App diese Freigaben.", 16, muted = true), 8)
         val nm = getSystemService(NotificationManager::class.java)
         col.add(row("Benachrichtigungen", nm.areNotificationsEnabled()) {
@@ -387,7 +445,7 @@ class MainActivity : Activity() {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         }, 0)
 
-        col.add(Ui.text(this, "Kurzbefehl", 24, bold = true), 32)
+        col.add(Ui.text(this, "Kurzbefehl", 16, bold = true), 32)
         col.add(Ui.text(this, shortcutHelp(), 16, muted = true), 8)
         if (Build.VERSION.SDK_INT >= 33) {
             col.add(Ui.button(this, "Kachel in Schnelleinstellungen", true) {
@@ -402,7 +460,19 @@ class MainActivity : Activity() {
         }, 8)
         col.add(Ui.text(this, "Auf dem Computer ist es die Taste ^. Du änderst sie in den Einstellungen der Windows-App.", 12, muted = true), 8)
 
-        col.add(Ui.text(this, "Update", 24, bold = true), 32)
+        update(col)
+
+        col.add(Ui.button(this, "Abmelden", false) {
+            SyncService.stop(this)
+            Store.clear(this)
+            screen = Screen.LOGIN
+            render()
+        }, 40)
+        return root
+    }
+
+    private fun update(col: LinearLayout) {
+        col.add(Ui.text(this, "Update", 16, bold = true), 32)
         val updInfo = Ui.text(this, "Version ${BuildConfig.VERSION_CODE}", 16, muted = true)
         col.add(updInfo, 8)
         col.add(Ui.button(this, "Nach Update suchen", false) {
@@ -433,15 +503,6 @@ class MainActivity : Activity() {
                 }
             }.start()
         }, 16)
-
-        col.add(Ui.button(this, "Abmelden", false) {
-            SyncService.stop(this)
-            Store.clear(this)
-            screen = Screen.LOGIN
-            render()
-        }, 40)
-        col.add(Ui.link(this, "Zurück") { screen = Screen.HOME; render() }, 8)
-        return root
     }
 
     /** Android erlaubt Apps nicht, die Seitentaste selbst zu belegen. Wir können nur den Weg dorthin zeigen. */
@@ -453,14 +514,22 @@ class MainActivity : Activity() {
             head + "Such in den Einstellungen nach Seitentaste, Ein-/Aus-Taste oder Tastenkürzel. Gibt es dort keine freie App-Auswahl, nimm die Kachel."
     }
 
+    /** Der übliche Android-Schalter, in den Farben der App. */
     private fun toggle(label: String, on0: Boolean, onChange: (Boolean) -> Unit): View {
-        var on = on0
-        val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; minimumHeight = Ui.dp(this@MainActivity, 56); isClickable = true }
-        r.add(Ui.text(this, label, 16), 0, row = true)
-        val v = Ui.text(this, if (on) "An" else "Aus", 16, bold = on, muted = !on)
-        r.addView(v)
-        r.setOnClickListener { on = !on; v.text = if (on) "An" else "Aus"; v.typeface = Ui.text(this, "", 16, bold = on).typeface; onChange(on) }
-        return wrap(r)
+        val p = Ui.palette(this)
+        val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+        val sw = android.widget.Switch(this).apply {
+            text = label
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTextColor(p.text)
+            typeface = Ui.text(context, "", 16).typeface
+            minHeight = Ui.dp(context, 56)
+            isChecked = on0
+            thumbTintList = android.content.res.ColorStateList(states, intArrayOf(p.accent, p.muted))
+            trackTintList = android.content.res.ColorStateList(states, intArrayOf((p.accent and 0xFFFFFF) or 0x66000000, p.line))
+            setOnCheckedChangeListener { _, v -> onChange(v) }
+        }
+        return wrap(sw)
     }
 
     private fun wrap(r: View): View {

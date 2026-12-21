@@ -11,7 +11,7 @@ class PairActivity : Activity() {
         Ui.styleWindow(this)
         val key = Store.keyBytes(this)
         val (root, col) = Ui.page(this)
-        col.add(Ui.text(this, "Gerät verbinden", 24, bold = true))
+        col.add(Ui.bar(this, "Gerät verbinden"))
         if (key == null) {
             col.add(Ui.text(this, "Kein Konto angemeldet.", 16, muted = true), 8)
         } else {
@@ -22,7 +22,6 @@ class PairActivity : Activity() {
             col.add(Ui.button(this, "Code kopieren", false) { Ui.copy(this, text) }, 16)
             col.add(Ui.text(this, "Wer diesen Code sieht, kommt in dein Konto. Zeig ihn nur deinen eigenen Geräten.", 12, muted = true), 24)
         }
-        col.add(Ui.link(this, "Fertig") { finish() }, 24)
         setContentView(root)
     }
 }

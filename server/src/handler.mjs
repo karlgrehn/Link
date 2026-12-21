@@ -16,6 +16,11 @@ const AUTH_BASE = 'https://ep-summer-rain-bauv2z21.neonauth.c-8.eu-central-1.aws
 const JWKS_URL = AUTH_BASE + '/.well-known/jwks.json';
 const MAX_DROP = 200_000;
 const DROP_LIMIT_PER_MIN = 20;
+const MAX_FILES = 20;
+export const MAX_DROP_BYTES = 105_000_000;   // je Übertragung, verschlüsselt (100 MB Nutzdaten plus Aufschlag)
+const MAX_TOTAL_BYTES = 4_000_000_000;       // Neon-Free hat 5 GB Speicher
+const PHRASE_LIMIT_PER_MIN = 20;
+const LOOKUP_RE = /^[A-Za-z0-9_-]{43}$/;
 const LIVE_LIMIT_PER_MIN = 600;
 const b64uDec = (s) => Buffer.from(s, 'base64url');
 let jwks = { keys: [], at: 0 };
@@ -67,7 +72,7 @@ function channelOf(req) {
   return createHash('sha256').update(m[1]).digest('hex');
 }
 
-export function createApp(db, { html, pollMs = POLL_MS }) {
+export function createApp(db, { html, pollMs = POLL_MS, store = null }) {
   const clients = new Set();
   const rate = new Map();
   let pollTimer = null;
@@ -132,26 +137,86 @@ export function createApp(db, { html, pollMs = POLL_MS }) {
     return json({ key: r.rows[0].key });
   }
 
+  // Löscht Abgelaufenes: erst die Dateien, dann die Zeile. Klappt eine Datei nicht, bleibt die Zeile für den nächsten Lauf.
+  async function sweep() {
+    const { rows } = await db.query(
+      `select id, cardinality(sizes) as n from drops where created_at < now() - interval '${KEEP_HOURS} hours' order by created_at limit 200`);
+    for (const r of rows) {
+      try { await removeDrop(r.id, Number(r.n)); } catch (e) { console.error('[sweep]', e && e.message); }
+    }
+    await db.query(`delete from messages where created_at < now() - interval '${KEEP_HOURS} hours'`);
+    return rows.length;
+  }
+
+  async function removeDrop(id, n) {
+    for (let i = 0; i < n; i++) if (store) await store.remove(`${id}/${i}`);
+    await db.query('delete from drops where id = $1', [id]);
+  }
+
+  async function createDrop(req, ip) {
+    if (!hit('d:' + ip, DROP_LIMIT_PER_MIN)) return jsonCors({ error: 'rate' }, 429);
+    let body;
+    try { body = await req.json(); } catch { return jsonCors({ error: 'json' }, 400); }
+    const { b, sizes = [], l, w } = body || {};
+    if (typeof b !== 'string' || b.length < 20 || b.length > MAX_DROP || !BLOB_RE.test(b)) return jsonCors({ error: 'b' }, 400);
+    if (!Array.isArray(sizes) || sizes.length > MAX_FILES || sizes.some((n) => !Number.isSafeInteger(n) || n < 1)) return jsonCors({ error: 'sizes' }, 400);
+    if (l !== undefined && (!LOOKUP_RE.test(l) || typeof w !== 'string' || w.length > 200 || w.length < 20 || !BLOB_RE.test(w))) return jsonCors({ error: 'phrase' }, 400);
+    const bytes = sizes.reduce((x, n) => x + n, 0);
+    if (bytes > MAX_DROP_BYTES) return jsonCors({ error: 'too_big' }, 413);
+    if (bytes && !store) return jsonCors({ error: 'no_store' }, 503);
+    if (bytes) {
+      const total = async () => Number((await db.query('select coalesce(sum(bytes), 0)::text as t from drops')).rows[0].t);
+      if (await total() + bytes > MAX_TOTAL_BYTES) {
+        await sweep();
+        if (await total() + bytes > MAX_TOTAL_BYTES) return jsonCors({ error: 'full' }, 507);
+      }
+    }
+    const id = randomBytes(12).toString('base64url');
+    const del = randomBytes(18).toString('base64url');
+    await db.query('insert into drops (id, blob, sizes, bytes, del) values ($1, $2, $3::bigint[], $4, $5)',
+      [id, b, sizes, bytes, createHash('sha256').update(del).digest('hex')]);
+    if (l !== undefined) {
+      const r = await db.query('insert into phrases (lookup, drop_id, wrapped) values ($1, $2, $3) on conflict (lookup) do nothing returning lookup', [l, id, w]);
+      if (!r.rows.length) { await db.query('delete from drops where id = $1', [id]); return jsonCors({ error: 'taken' }, 409); }
+    }
+    sweep().catch((e) => console.error('[sweep]', e && e.message));
+    return jsonCors({ id, del, put: sizes.map((n, i) => store.putUrl(`${id}/${i}`, n)) });
+  }
+
   async function handleDrop(req, url) {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     const ip = (req.headers.get('x-forwarded-for') || 'x').split(',')[0].trim();
-    if (req.method === 'POST') {
-      if (!hit('d:' + ip, DROP_LIMIT_PER_MIN)) return jsonCors({ error: 'rate' }, 429);
-      let body;
-      try { body = await req.json(); } catch { return jsonCors({ error: 'json' }, 400); }
-      const b = body && body.b;
-      if (typeof b !== 'string' || b.length < 20 || b.length > MAX_DROP || !BLOB_RE.test(b)) return jsonCors({ error: 'b' }, 400);
-      const id = randomBytes(12).toString('base64url');
-      await db.query('insert into drops (id, blob) values ($1, $2)', [id, b]);
-      db.query(`delete from drops where created_at < now() - interval '${KEEP_HOURS} hours'`).catch(() => {});
-      return jsonCors({ id });
-    }
+    if (req.method === 'POST') return createDrop(req, ip);
     const id = url.pathname.split('/').pop();
     if (!/^[A-Za-z0-9_-]{16}$/.test(id)) return jsonCors({ error: 'id' }, 400);
     if (!hit('g:' + ip, 120)) return jsonCors({ error: 'rate' }, 429);
-    const r = await db.query(`select blob, extract(epoch from created_at + interval '${KEEP_HOURS} hours')::bigint as exp from drops where id = $1 and created_at > now() - interval '${KEEP_HOURS} hours'`, [id]);
+    if (req.method === 'DELETE') {
+      const m = /^Bearer ([A-Za-z0-9_-]{24})$/.exec(req.headers.get('authorization') || '');
+      if (!m) return jsonCors({ error: 'auth' }, 401);
+      const r = await db.query('select cardinality(sizes) as n from drops where id = $1 and del = $2', [id, createHash('sha256').update(m[1]).digest('hex')]);
+      if (!r.rows.length) return jsonCors({ error: 'gone' }, 404);
+      await removeDrop(id, Number(r.rows[0].n));
+      return jsonCors({ ok: true });
+    }
+    if (req.method !== 'GET') return jsonCors({ error: 'method' }, 405);
+    const r = await db.query(`select blob, cardinality(sizes) as n, extract(epoch from created_at + interval '${KEEP_HOURS} hours')::bigint as exp from drops where id = $1 and created_at > now() - interval '${KEEP_HOURS} hours'`, [id]);
     if (!r.rows.length) return jsonCors({ error: 'gone' }, 404);
-    return jsonCors({ b: r.rows[0].blob, exp: Number(r.rows[0].exp) });
+    const n = Number(r.rows[0].n);
+    return jsonCors({ b: r.rows[0].blob, exp: Number(r.rows[0].exp), get: Array.from({ length: n }, (_, i) => store.getUrl(`${id}/${i}`)) });
+  }
+
+  // Merksatz einlösen. POST, damit der Fingerabdruck in keiner Adresse und keinem Protokoll steht.
+  async function handlePhrase(req) {
+    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+    if (req.method !== 'POST') return jsonCors({ error: 'method' }, 405);
+    const ip = (req.headers.get('x-forwarded-for') || 'x').split(',')[0].trim();
+    if (!hit('p:' + ip, PHRASE_LIMIT_PER_MIN) || !hit('p*', 600)) return jsonCors({ error: 'rate' }, 429);
+    let body;
+    try { body = await req.json(); } catch { return jsonCors({ error: 'json' }, 400); }
+    if (!body || !LOOKUP_RE.test(body.l)) return jsonCors({ error: 'l' }, 400);
+    const r = await db.query(`select p.drop_id, p.wrapped from phrases p join drops d on d.id = p.drop_id where p.lookup = $1 and d.created_at > now() - interval '${KEEP_HOURS} hours'`, [body.l]);
+    if (!r.rows.length) return jsonCors({ error: 'gone' }, 404);
+    return jsonCors({ id: r.rows[0].drop_id, w: r.rows[0].wrapped });
   }
 
   function ensureTimers() {
@@ -262,12 +327,15 @@ export function createApp(db, { html, pollMs = POLL_MS }) {
         }
         if (url.pathname === '/v1/health') {
           if (url.searchParams.get('db') === '1') {
-            try { await db.query('select 1 as x'); return json({ ok: true, db: true }); } catch (e) { return json({ ok: false, db: false, error: String(e && e.message) }, 500); }
+            try { await db.query('select 1 as x'); return json({ ok: true, db: true, store: !!store }); } catch (e) { return json({ ok: false, db: false, error: String(e && e.message) }, 500); }
           }
           return json({ ok: true });
         }
         if (url.pathname === '/v1/key' && req.method === 'POST') return await handleKey(req);
         if (url.pathname === '/v1/drop' || url.pathname.startsWith('/v1/drop/')) return await handleDrop(req, url);
+        if (url.pathname === '/v1/phrase') return await handlePhrase(req);
+        // Zeitplan (alle paar Stunden): löscht nur, was ohnehin abgelaufen ist. Darf deshalb jeder auslösen.
+        if (url.pathname === '/v1/sweep' && req.method === 'POST') return hit('sweep', 6) ? json({ ok: true, n: await sweep() }) : json({ error: 'rate' }, 429);
         if (url.pathname === '/v1/send' && req.method === 'POST') {
           const ch = channelOf(req);
           return ch ? await handleSend(req, ch) : json({ error: 'auth' }, 401);

@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('teilenDesktop', {
   setSettings: (p) => ipcRenderer.invoke('settings:set', p),
   auth: (op, args) => ipcRenderer.invoke('auth:' + op, args),
   onDiscard: (cb) => ipcRenderer.on('team:discard', (_e, id) => cb(id)),
+  openWeb: () => ipcRenderer.send('open-web'),
   openPrivacy: () => ipcRenderer.send('open-privacy'),
   getAppVersion: () => ipcRenderer.invoke('app:version'),
   checkUpdate: () => ipcRenderer.invoke('update:check'),

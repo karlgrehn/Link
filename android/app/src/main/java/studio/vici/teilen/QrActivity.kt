@@ -1,47 +1,124 @@
 package studio.vici.teilen
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.view.View
-import android.widget.LinearLayout
+import android.view.WindowManager
+import android.widget.ProgressBar
+import android.widget.Toast
 import org.json.JSONObject
 import studio.vici.teilen.Ui.add
-import java.security.SecureRandom
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-/** Teilen in der Nähe: Text verschlüsseln, 12 Stunden auf dem Server ablegen, QR-Code mit Adresse zeigen. Der Schlüssel steht nur im QR-Code. */
+/** Teilen ohne Konto: lädt verschlüsselt hoch und zeigt Merksatz und QR-Code. Mit "own" geht der Link stattdessen an die eigenen Geräte. */
 class QrActivity : Activity() {
-    private var link = ""
+    @Volatile private var stopped = false
+    private var sent: Drop.Sent? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Ui.styleWindow(this)
-        val text = intent.getStringExtra("text") ?: ""
-        val (root, col) = Ui.page(this)
-        col.add(Ui.text(this, "In der Nähe teilen", 24, bold = true))
-        val info = Ui.text(this, "Erstelle QR-Code", 16, muted = true)
-        col.add(info, 8)
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.add(box, 24)
-        col.add(Ui.link(this, "Fertig") { finish() }, 24)
-        setContentView(root)
+        Ui.styleWindow(this, onField = true)
+        Drop.loadWords { assets.open("words.txt") }
+        run()
+    }
 
+    override fun onDestroy() { stopped = true; super.onDestroy() }
+
+    private fun run() {
+        val (root, top, _) = Ui.fieldPage(this)
+        val white = -1
+        top.add(Ui.bar(this, "Teilen", white))
+        val info = Ui.text(this, "Wird verschlüsselt", 16).apply { setTextColor(white) }
+        top.add(info, 24)
+        val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000; progressTintList = android.content.res.ColorStateList.valueOf(white) }
+        top.add(bar, 8)
+        val retry = Ui.pill(this, "Noch einmal", white, 0xFF141412.toInt()) { run() }.apply { visibility = View.GONE }
+        top.add(Ui.flow(this, retry), 16)
+        setContentView(root)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+
+        val text = intent.getStringExtra("text") ?: ""
+        val own = intent.getBooleanExtra("own", false)
+        val uris = uris(intent)
         Thread {
-            val url = try {
-                val aes = ByteArray(32).also { SecureRandom().nextBytes(it) }
-                val plain = JSONObject().put("v", 1).put("t", "text").put("d", text).put("ts", System.currentTimeMillis()).toString()
-                val id = Api.dropPut(Core.encrypt(aes, plain))
-                if (id == null) null else "https://vici-studios.vercel.app/link/d#$id.${Core.b64u(aes)}"
-            } catch (e: Exception) { null }
-            runOnUiThread {
-                if (url == null) {
-                    info.text = "Das hat nicht geklappt. Prüfe die Verbindung."
-                } else {
-                    link = url
-                    info.text = "Die andere Person scannt den Code mit der Kamera. Mit der Linked-App öffnet er sich dort direkt, sonst im Browser. Gültig für 12 Stunden."
-                    box.add(Ui.qr(this, url, 256))
-                    box.add(Ui.button(this, "Adresse kopieren", false) { Ui.copy(this, link) }, 24)
+            try {
+                val files = uris.map { source(this, it) }
+                val s = Drop.send(text, files, { stopped }) { p -> runOnUiThread { bar.progress = (p * 1000).toInt(); info.text = "Wird hochgeladen, ${(p * 100).toInt()} %" } }
+                if (own) {
+                    val keys = Store.keys(this) ?: throw Drop.Fail("server")
+                    val what = if (files.size == 1) files[0].name else "${files.size} Dateien"
+                    val msg = JSONObject().put("v", 1).put("t", "text").put("d", listOf(text, "$what: ${s.url}").filter { it.isNotEmpty() }.joinToString("\n"))
+                        .put("n", Build.MODEL).put("ts", System.currentTimeMillis()).toString()
+                    if (!Api.send(keys.token, Store.device(this), Core.encrypt(keys.aes, msg))) throw Drop.Fail("net")
                 }
+                runOnUiThread { if (own) { Toast.makeText(this, "An deine Geräte gesendet", Toast.LENGTH_SHORT).show(); finish() } else { sent = s; ready(s) } }
+            } catch (e: Exception) {
+                runOnUiThread { bar.visibility = View.GONE; info.text = Drop.explain(e); retry.visibility = View.VISIBLE }
             }
+            runOnUiThread { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
         }.start()
+    }
+
+    private fun ready(s: Drop.Sent) {
+        val white = -1
+        val (root, top, low) = Ui.fieldPage(this)
+        top.add(Ui.bar(this, "Bereit zum Abholen", white))
+        top.add(Ui.text(this, s.phrase, 32, bold = true).apply { setTextColor(white); setTextIsSelectable(true); textLocale = Locale.ENGLISH }, 24)
+        top.add(Ui.text(this, "Auf dem anderen Gerät ${Drop.SITE.removePrefix("https://")} öffnen und den Satz eintippen. Oder den Code scannen.", 16).apply { setTextColor(white) }, 16)
+        top.add(Ui.qr(this, s.url, 232), 24)
+        top.add(Ui.flow(this,
+            Ui.action(this, R.drawable.ic_copy, "Satz kopieren", white) { Ui.copy(this, s.phrase) },
+            Ui.action(this, R.drawable.ic_share, "Link senden", white) {
+                startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, s.url), null))
+            }), 16)
+        val until = SimpleDateFormat("HH:mm", Locale.GERMANY).format(Date(System.currentTimeMillis() + 12 * 3600_000L))
+        val info = Ui.text(this, "Abrufbar bis $until Uhr. Kein Konto nötig, auch nicht auf dem anderen Gerät.", 16, muted = true)
+        low.add(info)
+        low.add(Ui.flow(this,
+            Ui.pill(this, "Fertig", Ui.palette(this).text, Ui.palette(this).bg) { finish() },
+            Ui.action(this, R.drawable.ic_delete, "Jetzt löschen", Ui.palette(this).text) {
+                Thread {
+                    val err = try { Drop.remove(s); null } catch (e: Exception) { Drop.explain(e) }
+                    runOnUiThread { if (err == null) { Toast.makeText(this, "Gelöscht. Satz und Link gehen nicht mehr.", Toast.LENGTH_LONG).show(); finish() } else info.text = err }
+                }.start()
+            }), 16)
+        setContentView(root)
+    }
+
+    companion object {
+        fun start(a: Activity, text: String, uris: List<Uri>, own: Boolean = false) {
+            val i = Intent(a, QrActivity::class.java).putExtra("text", text).putExtra("own", own)
+            if (uris.isNotEmpty()) {
+                // Leserecht für die Dateien an die nächste Seite weitergeben
+                i.clipData = ClipData.newRawUri(null, uris[0]).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            a.startActivity(i)
+        }
+
+        fun uris(i: Intent): List<Uri> = i.clipData?.let { c -> (0 until c.itemCount).mapNotNull { c.getItemAt(it).uri } } ?: emptyList()
+
+        /** Name und Größe einer fremden Datei. Nur content:, sonst könnte eine andere App uns eigene Dateien unterschieben. */
+        fun source(c: Context, u: Uri): Drop.Source {
+            if (u.scheme != "content" || u.authority == "studio.vici.teilen.updateprovider") throw Drop.Fail("changed")
+            val r = c.contentResolver
+            var name = u.lastPathSegment ?: "Datei"
+            var size = -1L
+            r.query(u, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use {
+                if (it.moveToFirst()) { it.getString(0)?.let { n -> name = n }; if (!it.isNull(1)) size = it.getLong(1) }
+            }
+            val open = { r.openInputStream(u) ?: throw Drop.Fail("changed") }
+            // Manche Apps nennen keine Größe. Dann einmal durchzählen.
+            if (size < 0) size = open().use { s -> val b = ByteArray(65536); var n = 0L; while (true) { val k = s.read(b); if (k < 0 || n > Drop.MAX_BYTES) break; n += k }; n }
+            return Drop.Source(name, size, r.getType(u) ?: "application/octet-stream", open)
+        }
     }
 }

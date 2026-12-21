@@ -4,10 +4,14 @@ import { Readable } from 'node:stream';
 import { PGlite } from '@electric-sql/pglite';
 import { createApp } from '../src/handler.mjs';
 import * as core from '../src/core.mjs';
+import { createStore } from '../src/s3.mjs';
+import { fakeS3 } from './fake-s3.mjs';
 
 const db = new PGlite();
 await db.exec(readFileSync(new URL('../schema.sql', import.meta.url), 'utf8'));
-const app = createApp(db, { html: '<html>x</html>', pollMs: 400 });
+const s3 = await fakeS3();
+const store = createStore({ endpoint: s3.url, region: 'eu-central-1', accessKeyId: 'k', secretAccessKey: 's', bucket: 'drops' });
+const app = createApp(db, { html: '<html>x</html>', pollMs: 400, store });
 const app2 = createApp(db, { html: 'x', pollMs: 400 }); // zweites Isolate, gleiche DB
 
 const server = http.createServer(async (req, res) => {
@@ -132,7 +136,48 @@ ok(rd.status === 404, 'Drop nach 12 h weg');
 rd = await fetch(BASE + '/v1/key', { method: 'POST' });
 ok(rd.status === 401, 'Schlüssel ohne Konto verweigert');
 
+// Teilen ohne Konto: Merksatz und Dateien, mit genau dem Code der Webseite
+globalThis.LINKED_API = BASE;
+await import('../../web/link/words.js');
+await import('./xhr.mjs');
+await import('../../web/link/core.js');
+const L = globalThis.Linked;
+const big = new Uint8Array(2 * 1024 * 1024 + 77).map((_, i) => i * 31);
+const files = [new File([big], 'a/b ü.bin'), new File([], 'leer.txt', { type: 'text/plain' }), new File([big.slice(0, 1024 * 1024)], 'genau.html', { type: 'text/html' })];
+let last = 0;
+const sent = await L.send({ text: 'dazu', files, origin: 'https://x', onProgress: (p) => { last = p; } });
+ok(sent.phrase.split(' ').length === 7 && last === 1, 'gesendet: ' + sent.phrase);
+ok(!sent.phrase.split(' ').some((w) => w.length > 3 && sent.url.toLowerCase().includes(w)), 'Merksatz steht nicht in der Adresse');
+const got = await L.open(await L.redeem(L.readPhrase('  ' + sent.phrase.toUpperCase().replace(/ /g, ', ') + '. ').phrase));
+ok(got.text === 'dazu' && got.files.length === 3 && got.files[0].name === 'a_b ü.bin', 'über Merksatz geöffnet');
+const viaUrl = await L.open(L.parseUrl(sent.url));
+const eq = async (blob, want) => Buffer.compare(Buffer.from(await blob.arrayBuffer()), Buffer.from(want)) === 0;
+ok(await eq(await L.download(viaUrl.files[0]), big) && await eq(await L.download(viaUrl.files[1]), []) && await eq(await L.download(viaUrl.files[2]), big.slice(0, 1024 * 1024)), 'Dateien kommen unverändert an');
+ok((await L.download(viaUrl.files[2])).type === 'application/octet-stream', 'HTML verliert seinen Typ');
+const o0 = s3.objects.get(`/drops/${sent.id}/0`);
+ok(!Buffer.from(o0).includes(Buffer.from(big.slice(0, 64))), 'Server sieht nur Verschlüsseltes');
+s3.objects.set(`/drops/${sent.id}/0`, o0.subarray(0, 1024 * 1024 + 16));
+ok(await L.download(viaUrl.files[0]).then(() => false, (e) => e.code === 'key'), 'gekürzte Datei fällt auf');
+const row = JSON.stringify((await db.query('select * from phrases')).rows) + JSON.stringify((await db.query('select * from drops')).rows);
+ok(!sent.phrase.split(' ').filter((w) => w.length > 4).some((w) => row.includes(w)), 'Datenbank kennt den Satz nicht');
+const w0 = sent.phrase.split(' ');
+ok(L.readPhrase(w0.slice(1).join(' ')).error && L.readPhrase(w0.with(1, 'xxxxxx').join(' ')).error, 'falscher Satz wird erklärt');
+ok(L.readPhrase('quiet foxs paint golden lapms near rivers').phrase === 'quiet foxes paint golden lamps near rivers', 'Tippfehler werden korrigiert');
+ok(await L.redeem(L.makePhrase()).then(() => false, (e) => e.code === 'gone'), 'erfundener Satz findet nichts');
+ok(await L.remove({ id: sent.id, del: 'A'.repeat(24) }).then(() => false, (e) => e.code === 'gone'), 'fremdes Löschen verweigert');
+await L.remove(sent);
+ok(s3.objects.size === 0 && await L.redeem(sent.phrase).then(() => false, (e) => e.code === 'gone'), 'sofort löschen räumt alles weg');
+rd = await fetch(BASE + '/v1/drop', { method: 'POST', body: JSON.stringify({ b: dblob, sizes: [106_000_000] }) });
+ok(rd.status === 413, 'über 100 MB abgelehnt');
+const s2 = await L.send({ files: [new File(['x'], 'x')], origin: 'https://x' });
+await db.query("update drops set created_at = now() - interval '13 hours'");
+rd = await fetch(BASE + '/v1/sweep', { method: 'POST' });
+ok(rd.status === 200 && s3.objects.size === 0 && (await db.query('select count(*)::int as n from phrases')).rows[0].n === 0, 'Aufräumen löscht Dateien und Sätze');
+let pl = false;
+for (let i = 0; i < 25; i++) { const x = await fetch(BASE + '/v1/phrase', { method: 'POST', body: JSON.stringify({ l: 'A'.repeat(43) }) }); if (x.status === 429) { pl = true; break; } }
+ok(pl, 'Raten wird gebremst');
+
 acB.abort(); acC.abort(); acB2.abort();
-server.close();
+server.close(); s3.close();
 console.log(fails ? fails + ' FEHLER' : 'ALLES OK');
 process.exit(fails ? 1 : 0);

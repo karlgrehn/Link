@@ -37,9 +37,9 @@ class ScanActivity : Activity(), TextureView.SurfaceTextureListener {
         val root = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
             setBackgroundColor(p.bg)
-            setPadding(Ui.dp(this@ScanActivity, 24), Ui.dp(this@ScanActivity, 24), Ui.dp(this@ScanActivity, 24), Ui.dp(this@ScanActivity, 24))
         }
-        root.add(Ui.text(this, "QR-Code scannen", 24, bold = true))
+        Ui.insets(root) { l, t, r, b -> val m = Ui.dp(this, 24); root.setPadding(m + l, t + Ui.dp(this, 16), m + r, b + m) }
+        root.add(Ui.bar(this, "Code scannen"))
         root.add(Ui.text(this, "Halte die Kamera auf den QR-Code.", 16, muted = true), 8)
         holder = FrameLayout(this)
         tv = TextureView(this)
@@ -48,7 +48,6 @@ class ScanActivity : Activity(), TextureView.SurfaceTextureListener {
         val lp = android.widget.LinearLayout.LayoutParams(-1, 0, 1f)
         lp.topMargin = Ui.dp(this, 24)
         root.addView(holder, lp)
-        root.add(Ui.link(this, "Abbrechen") { finish() }, 8)
         setContentView(root)
     }
 
@@ -62,7 +61,7 @@ class ScanActivity : Activity(), TextureView.SurfaceTextureListener {
         if (res.isNotEmpty() && res[0] == PackageManager.PERMISSION_GRANTED) {
             if (tv.isAvailable) startCamera(tv.surfaceTexture!!)
         } else {
-            android.widget.Toast.makeText(this, "Ohne Kamera-Freigabe geht nur die Eingabe per Hand", android.widget.Toast.LENGTH_LONG).show()
+            android.widget.Toast.makeText(this, "Ohne Kamera geht es mit dem Satz.", android.widget.Toast.LENGTH_LONG).show()
             finish()
         }
     }

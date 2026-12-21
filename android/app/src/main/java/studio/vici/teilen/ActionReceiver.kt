@@ -14,6 +14,11 @@ class ActionReceiver : BroadcastReceiver() {
             "link.COPY" -> Ui.copy(context, text)
             "link.SAVE" -> Files.save(context, text)
             "link.OPEN" -> {
+                if (Drop.parseUrl(text) != null) {
+                    try { context.startActivity(Intent(context, DropActivity::class.java).putExtra("url", text).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { }
+                    context.getSystemService(NotificationManager::class.java).cancel(2)
+                    return
+                }
                 val url = Regex("https?://\\S+").find(text)?.value ?: return
                 try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { }
             }

@@ -1,8 +1,8 @@
 package studio.vici.teilen
 
-import android.util.Base64
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
@@ -16,10 +16,10 @@ object Core {
     private val rnd = SecureRandom()
 
     fun b64u(bytes: ByteArray): String =
-        Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
+        Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
 
     fun unb64u(s: String): ByteArray =
-        Base64.decode(s, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
+        Base64.getUrlDecoder().decode(s.trim())
 
     private fun toBase32(bytes: ByteArray): String {
         var bits = 0
@@ -81,7 +81,7 @@ object Core {
         return key
     }
 
-    private fun hmac(key: ByteArray, data: ByteArray): ByteArray {
+    fun hmac(key: ByteArray, data: ByteArray): ByteArray {
         val mac = Mac.getInstance("HmacSHA256")
         mac.init(SecretKeySpec(key, "HmacSHA256"))
         return mac.doFinal(data)

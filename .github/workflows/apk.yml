@@ -1,11 +1,31 @@
 name: Bauen
 on:
   push:
-    branches: [main]
+    branches: [main, 'web-*']
   workflow_dispatch: {}
 permissions:
-  contents: write
+  contents: read
 jobs:
+  pruefen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node tools/words.mjs --check
+      - working-directory: server
+        run: |
+          npm ci --no-audit --no-fund
+          npm i --no-save --no-audit --no-fund playwright@1.56.0
+          npx playwright install --with-deps chromium
+          node test/e2e.mjs
+          node test/web.mjs bilder
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web-bilder
+          path: server/bilder
   android:
     runs-on: ubuntu-latest
     steps:
@@ -88,8 +108,12 @@ jobs:
             Linked-linux.AppImage
             Linked-linux.deb
   release:
-    needs: [android, windows, linux]
+    # Nur main veröffentlicht. Der Update-Knopf der Apps liest diese Release.
+    if: github.ref == 'refs/heads/main'
+    needs: [pruefen, android, windows, linux]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:

@@ -187,7 +187,7 @@ class SyncService : Service() {
         b.addAction(act("link.SAVE", "Speichern", 11))
         if (Regex("https?://\\S+").containsMatchIn(item.text)) b.addAction(act("link.OPEN", "Öffnen", 12))
         if (Store.flag(this, "autocopy", false)) {
-            try { (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Link", item.text)) } catch (e: Exception) { }
+            try { (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Linked", item.text)) } catch (e: Exception) { }
         }
         val popup = Store.flag(this, "autoopen", true)
         if (!quiet && popup) b.setFullScreenIntent(pi, true)

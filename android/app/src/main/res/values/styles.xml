@@ -1,5 +1,6 @@
 <resources>
     <style name="Theme.Teilen" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:colorAccent">#BF4415</item>
     </style>
 </resources>

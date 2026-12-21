@@ -7,7 +7,7 @@ import java.net.URL
 object Api {
     val base: String = BuildConfig.SERVER_URL
 
-    private fun call(method: String, path: String, body: String?, auth: String?): Pair<Int, String> {
+    fun call(method: String, path: String, body: String?, auth: String?): Pair<Int, String> {
         val c = URL("$base$path").openConnection() as HttpURLConnection
         try {
             c.requestMethod = method
@@ -38,17 +38,5 @@ object Api {
         val (code, txt) = call("POST", "/v1/key", "{}", jwt)
         if (code !in 200..299) return null
         return try { JSONObject(txt).getString("key") } catch (e: Exception) { null }
-    }
-
-    fun dropPut(blob: String): String? {
-        val (code, txt) = call("POST", "/v1/drop", JSONObject().put("b", blob).toString(), null)
-        if (code !in 200..299) return null
-        return try { JSONObject(txt).getString("id") } catch (e: Exception) { null }
-    }
-
-    fun dropGet(id: String): String? {
-        val (code, txt) = call("GET", "/v1/drop/$id", null, null)
-        if (code !in 200..299) return null
-        return try { JSONObject(txt).getString("b") } catch (e: Exception) { null }
     }
 }

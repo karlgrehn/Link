@@ -29,17 +29,20 @@ class ReceiveActivity : Activity() {
         val from = i.getStringExtra("from") ?: "Gerät"
         getSystemService(NotificationManager::class.java).cancel(2)
         val (root, col) = Ui.page(this)
-        col.add(Ui.text(this, "Von $from", 12, muted = true))
-        col.add(Ui.text(this, "Neu empfangen", 24, bold = true), 8)
-        col.add(Ui.box(this, Ui.text(this, text, 16)), 24)
-        col.add(Ui.pair(this, Ui.button(this, "Kopieren", true) { Ui.copy(this, text) }, Ui.button(this, "Speichern", false) { Files.save(this, text) }), 24)
-        val url = Regex("https?://\\S+").find(text)?.value
-        if (url != null) {
-            col.add(Ui.button(this, "Linked öffnen", false) {
-                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (e: Exception) { }
-            }, 8)
+        val p = Ui.palette(this)
+        col.add(Ui.bar(this, "Neu empfangen"))
+        col.add(Ui.text(this, "Von $from", 14, muted = true), 8)
+        val drop = Drop.parseUrl(text) != null
+        col.add(Ui.text(this, if (drop) text.replace(Regex(": https://\\S+/link/d#\\S+"), "") else text, 20).apply { setTextIsSelectable(true) }, 24)
+        if (drop) {
+            col.add(Ui.flow(this, Ui.pill(this, "Dateien holen", p.text, p.bg) { startActivity(Intent(this, DropActivity::class.java).putExtra("url", text)); finish() }), 24)
+        } else {
+            val acts = Ui.flow(this, Ui.pill(this, "Kopieren", p.text, p.bg) { Ui.copy(this, text) }, Ui.action(this, R.drawable.ic_download, "Speichern", p.text) { Files.save(this, text) })
+            Regex("https?://\\S+").find(text)?.value?.let { url ->
+                acts.addView(Ui.action(this, 0, "Link öffnen", p.text) { try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (e: Exception) { } })
+            }
+            col.add(acts, 24)
         }
-        col.add(Ui.link(this, "Schließen") { finish() }, 8)
         setContentView(root)
     }
 }

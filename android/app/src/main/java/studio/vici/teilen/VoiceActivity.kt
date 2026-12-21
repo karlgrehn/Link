@@ -37,14 +37,13 @@ class VoiceActivity : Activity(), RecognitionListener {
         Ui.styleWindow(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val (root, col) = Ui.page(this)
-        col.add(Ui.text(this, "Sprechen", 40, bold = true))
+        col.add(Ui.bar(this, "Sprechen") { stopAll(false); finish() })
         status = Ui.text(this, "Tippe auf Start und sprich. Der Text erscheint live auf deinem Computer.", 16, muted = true)
         col.add(status, 8)
         live = Ui.text(this, "", 24)
-        col.add(Ui.box(this, live), 24)
+        col.add(live, 24)
         btn = Ui.button(this, "Start", true) { if (active) stopAll(true) else begin() }
-        col.add(btn, 24)
-        col.add(Ui.link(this, "Zurück") { stopAll(false); finish() }, 8)
+        col.add(Ui.flow(this, btn), 24)
         col.add(Ui.text(this, "Die Erkennung läuft über den Spracherkennungsdienst deines Handys.", 12, muted = true), 24)
         setContentView(root)
     }
