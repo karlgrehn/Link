@@ -83,7 +83,7 @@ class QrActivity : Activity() {
             startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, s.url), null))
         }))
         val until = SimpleDateFormat("HH:mm", Locale.GERMANY).format(Date(System.currentTimeMillis() + 12 * 3600_000L))
-        val info = Ui.text(this, "Geht bis $until Uhr. Danach ist alles gelöscht. Niemand braucht ein Konto.", 16, muted = true)
+        val info = Ui.text(this, "Geht bis $until Uhr, danach nicht mehr. Niemand braucht ein Konto.", 16, muted = true)
         low.add(info)
         low.add(Ui.flow(this,
             Ui.pill(this, "Fertig", Ui.palette(this).text, Ui.palette(this).bg) { finish() },

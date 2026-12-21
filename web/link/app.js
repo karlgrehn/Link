@@ -58,7 +58,7 @@
     try {
       sent = await L.send({ text, files, origin: location.origin, signal: abort.signal, onProgress: (p) => { $('bar').value = p; $('sendInfo').textContent = 'Wird hochgeladen, ' + Math.floor(p * 100) + ' %'; } });
       $('sentence').textContent = sent.phrase;
-      $('until').textContent = 'Geht bis ' + time(Date.now() + 12 * 3600e3) + ' Uhr. Danach ist alles gelöscht.';
+      $('until').textContent = 'Geht bis ' + time(Date.now() + 12 * 3600e3) + ' Uhr, danach nicht mehr.';
       drawQr(sent.url);
       $('text').value = ''; files = []; $('sendInfo').textContent = '';
       view('ready');
