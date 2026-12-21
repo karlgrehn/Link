@@ -16,13 +16,17 @@ def label(n): return n.get('text') or n.get('content-desc') or ''
 def find(t, wait=30, exact=True):
     end = time.time() + wait
     while time.time() < end:
-        for n in nodes():
+        ns = nodes()
+        for n in ns:  # Hinweisfenster anderer Apps des Emulators ("... isn't responding") wegtippen
+            if label(n) == 'Wait' and not any('Linked' in label(m) for m in ns): press(n); break
+        for n in ns:
             if (label(n) == t) if exact else re.search(t, label(n)): return n
         time.sleep(1)
     shot('fehler'); print([label(n) for n in nodes() if label(n)])
     print(sh('logcat -d -s AndroidRuntime:E | tail -40')); sys.exit('nicht gefunden: ' + t)
-def tap(t, **k):
-    x1, y1, x2, y2 = map(int, re.findall(r'\d+', find(t, **k).get('bounds')))
+def tap(t, **k): press(find(t, **k))
+def press(n):
+    x1, y1, x2, y2 = map(int, re.findall(r'\d+', n.get('bounds')))
     sh(f'input tap {(x1 + x2) // 2} {(y1 + y2) // 2}'); time.sleep(1)
 def node(*a): return subprocess.run(['node', 'tools/live.mjs', *a], check=True, capture_output=True, text=True).stdout.strip()
 def start(): sh(f'am start -W -n {APP}/studio.vici.teilen.MainActivity'); time.sleep(2)

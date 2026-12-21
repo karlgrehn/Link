@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   pruefen:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -21,6 +21,7 @@ jobs:
           npx playwright install --with-deps chromium
           node test/e2e.mjs
           node test/web.mjs bilder
+          node ../tools/live.mjs open "$(node ../tools/live.mjs send 'Probe')"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
