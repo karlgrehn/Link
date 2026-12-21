@@ -13,14 +13,14 @@ def nodes():
         except Exception: time.sleep(1)
     return []
 def label(n): return n.get('text') or n.get('content-desc') or ''
-def find(t, wait=30, exact=True):
+def find(t, wait=30, exact=True, button=False):
     end = time.time() + wait
     while time.time() < end:
         ns = nodes()
         for n in ns:  # Hinweisfenster anderer Apps des Emulators ("... isn't responding") wegtippen
             if label(n) == 'Wait' and not any('Linked' in label(m) for m in ns): press(n); break
         for n in ns:
-            if (label(n) == t) if exact else re.search(t, label(n)): return n
+            if ((label(n) == t) if exact else re.search(t, label(n))) and (not button or n.get('clickable') == 'true'): return n
         time.sleep(1)
     shot('fehler'); print([label(n) for n in nodes() if label(n)])
     print(sh('logcat -d -s AndroidRuntime:E | tail -40')); sys.exit('nicht gefunden: ' + t)
@@ -33,7 +33,7 @@ def start(): sh(f'am start -W -n {APP}/studio.vici.teilen.MainActivity'); time.s
 
 adb('install', '-r', 'android/app/build/outputs/apk/release/app-release.apk')
 start(); find('Ohne Konto nutzen'); shot('1-start')
-tap('Ohne Konto nutzen'); find('Empfangen'); shot('2-senden-empfangen')
+tap('Ohne Konto nutzen'); find('Dateien wählen'); shot('2-senden-empfangen')
 tap('Text eintippen oder Dateien wählen'); sh("input text 'Hallo%svom%sHandy'"); sh('input keyevent 4'); time.sleep(1)
 find('Hallo vom Handy')
 sh('cmd uimode night yes'); time.sleep(3); find('Hallo vom Handy'); shot('2-dunkel')  # Text übersteht den Neustart der Seite
@@ -41,14 +41,14 @@ sh('cmd uimode night no'); time.sleep(3); find('Hallo vom Handy')
 tap('Teilen')
 phrase = label(find(r'^[a-z]+( [a-z]+){6}$', exact=False)); print('Satz vom Handy:', phrase); shot('3-satz-und-code')
 got = node('open', phrase); print('Web liest:', got); assert 'Hallo vom Handy' in got
-tap('Zurück'); find('Empfangen')
+tap('Zurück'); find('Dateien wählen')
 phrase = node('send', 'Vom Web ans Handy'); print('Satz vom Web:', phrase)
 tap('quiet foxes paint golden lamps near rivers'); sh("input text '%s'" % phrase.replace(' ', '%s')); sh('input keyevent 4'); time.sleep(1)
-tap('Öffnen'); find('Vom Web ans Handy'); shot('4-empfangen')
+find('Alle Wörter passen', exact=False); tap('Abholen', button=True); find('Vom Web ans Handy'); shot('4-empfangen')
 tap('Laden'); find('Öffnen'); shot('5-gespeichert')
 print(sh('ls -l /sdcard/Download')); assert 'Test-Datei' in sh('ls /sdcard/Download')
 got = adb('exec-out', 'cat', '/sdcard/Download/Test-Datei.bin'); assert got == bytes((i * 31) % 256 for i in range(1500000)), len(got)
-tap('Zurück'); find('Empfangen')
+tap('Zurück'); find('Dateien wählen')
 # Teilen-Menü mit Datei
 uri = re.search(r'_id=(\d+)', sh('content query --uri content://media/external/downloads --projection _id')).group(1)
 sh(f'am start -a android.intent.action.SEND -t application/octet-stream --eu android.intent.extra.STREAM content://media/external/downloads/{uri} --grant-read-uri-permission -n {APP}/studio.vici.teilen.ShareActivity')

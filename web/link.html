@@ -24,6 +24,7 @@
     <section class="send" id="drop" aria-labelledby="h-send">
       <svg class="motif" aria-hidden="true"><use href="#kite"/></svg>
       <h1 id="h-send">Senden</h1>
+      <p class="lead">Leg etwas hinein und tippe auf „Teilen“. Dann siehst du, wie es auf das andere Gerät kommt.</p>
       <label class="sr" for="text">Text oder Link</label>
       <textarea id="text" placeholder="Text eintippen oder Dateien hierher ziehen"></textarea>
       <ul id="files" class="files" hidden></ul>
@@ -37,26 +38,37 @@
       <input id="file" type="file" multiple hidden>
     </section>
     <section class="recv" aria-labelledby="h-recv">
-      <h2 id="h-recv">Empfangen</h2>
+      <h2 id="h-recv">Abholen</h2>
       <form id="redeem">
-        <label for="phrase">Tippe die sieben Wörter ein, die das andere Gerät zeigt.</label>
-        <textarea id="phrase" rows="3" placeholder="quiet foxes paint golden lamps near rivers" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" lang="en"></textarea>
+        <label for="phrase">Das andere Gerät zeigt sieben englische Wörter. Tippe sie hier ein.</label>
+        <textarea id="phrase" rows="3" placeholder="zum Beispiel: quiet foxes paint golden lamps near rivers" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" lang="en"></textarea>
         <p id="recvInfo" class="info" role="status"></p>
-        <div class="acts"><button class="main" type="submit">Öffnen</button></div>
+        <div class="acts"><button class="main" type="submit">Abholen</button></div>
       </form>
     </section>
   </div>
 
   <section class="ready" id="ready" hidden aria-labelledby="h-ready">
     <svg class="motif" aria-hidden="true"><use href="#kite"/></svg>
+    <h2 id="h-ready">Fertig. So kommt es auf das andere Gerät:</h2>
     <div class="words">
-      <h2 id="h-ready">Bereit zum Abholen</h2>
+      <h3>Am Computer</h3>
+      <ol class="steps">
+        <li>Im Browser <b id="where"></b> öffnen.</li>
+        <li>Unter „Abholen“ diese sieben Wörter eintippen:</li>
+      </ol>
       <p id="sentence" class="sentence" lang="en"></p>
-      <p class="how">Auf dem anderen Gerät <b id="where"></b> öffnen und den Satz eintippen. Oder den Code scannen.</p>
+    </div>
+    <div class="scan">
+      <h3>Mit dem Handy</h3>
+      <p>Kamera auf den Code halten und antippen, was erscheint.</p>
+      <div class="qr" id="qr" role="img" aria-label="QR-Code zum Abholen"></div>
+    </div>
+    <div class="more">
       <div class="acts">
-        <button id="copyPhrase" type="button"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span>Satz kopieren</span></button>
+        <span>Die Person ist nicht bei dir?</span>
         <button id="copyUrl" type="button"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span>Link kopieren</span></button>
-        <button id="shareUrl" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-share"/></svg>Link senden</button>
+        <button id="shareUrl" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-share"/></svg>Link schicken</button>
       </div>
       <p class="info" id="until"></p>
       <div class="acts low">
@@ -64,7 +76,6 @@
         <button id="wipe" type="button">Jetzt löschen</button>
       </div>
     </div>
-    <div class="qr" id="qr" role="img" aria-label="QR-Code mit dem Link zum Abholen"></div>
   </section>
 
   <section class="got" id="got" hidden aria-labelledby="h-got">
@@ -83,7 +94,7 @@
     <h2 id="h-facts">Was mit deinen Daten passiert</h2>
     <dl>
       <div><dt>Verschlüsselt, bevor sie dein Gerät verlassen</dt><dd>Der Server speichert nur unlesbare Daten. Den Satz und den Schlüssel bekommt er nie.</dd></div>
-      <div><dt>Der Satz steht nicht im Link</dt><dd>Er wird unabhängig vom Link ausgewürfelt, aus rund 280 Billionen Möglichkeiten. Aus dem einen lässt sich das andere nicht ablesen.</dd></div>
+      <div><dt>Die sieben Wörter kann niemand erraten</dt><dd>Sie werden jedes Mal neu ausgewürfelt, aus rund 280 Billionen Möglichkeiten, und stehen nicht im Link. Gib Wörter, Code und Link nur Leuten, die es bekommen sollen: Jedes davon genügt zum Abholen.</dd></div>
       <div><dt>Nach 12 Stunden nicht mehr abrufbar</dt><dd>Danach werden die Daten automatisch gelöscht. Früher geht es mit „Jetzt löschen“.</dd></div>
       <div><dt>Bis 100 MB, bis 20 Dateien</dt><dd>Kein Konto, keine Anmeldung, kein Tracking.</dd></div>
     </dl>

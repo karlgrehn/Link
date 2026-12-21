@@ -57,13 +57,29 @@ object Drop {
     /** (Satz, null) wenn gültig, sonst (null, Erklärung). */
     fun readPhrase(input: String): Pair<String?, String?> {
         val w = input.lowercase(java.util.Locale.ROOT).split(Regex("[^a-z]+")).filter { it.isNotEmpty() }
-        if (w.size != SLOTS.size) return null to "Der Satz hat ${SLOTS.size} Wörter, du hast ${w.size}."
+        if (w.size != SLOTS.size) return null to "Es müssen genau ${SLOTS.size} Wörter sein. Bei dir sind es ${w.size}."
         val out = w.mapIndexed { i, x ->
             val list = words.getValue(SLOTS[i])
             if (x in list) x else list.filter { near(it, x) }.singleOrNull()
-                ?: return null to "„$x“ kommt an dieser Stelle nicht vor. Prüfe das Wort."
+                ?: return null to "Wort ${i + 1} stimmt nicht: „$x“. Schau noch einmal auf das andere Gerät."
         }
         return out.joinToString(" ") to null
+    }
+
+    /** Hilfe schon beim Tippen: das erste falsche Wort oder wie viele noch fehlen. */
+    fun phraseHint(input: String): String {
+        val t = input.lowercase(java.util.Locale.ROOT)
+        val w = t.split(Regex("[^a-z]+")).filter { it.isNotEmpty() }
+        if (w.isEmpty()) return ""
+        if (w.size > SLOTS.size) return "Das sind zu viele Wörter. Es müssen genau ${SLOTS.size} sein."
+        val ended = t.last() !in 'a'..'z'
+        var done = 0
+        w.forEachIndexed { i, x ->
+            val list = words.getValue(SLOTS[i])
+            if (x in list || list.count { near(it, x) } == 1) done++
+            else if (i < w.size - 1 || ended) return "Wort ${i + 1} stimmt nicht: „$x“. Schau noch einmal auf das andere Gerät."
+        }
+        return when (val left = SLOTS.size - done) { 0 -> "Alle Wörter passen. Jetzt auf „Abholen“."; 1 -> "Noch ein Wort."; else -> "Noch $left Wörter." }
     }
 
     /** (Fingerabdruck für den Server, Schlüssel zum Einpacken) */

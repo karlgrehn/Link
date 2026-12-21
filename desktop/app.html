@@ -140,10 +140,10 @@ dialog .text{white-space:pre-wrap;word-break:break-word;max-height:50vh;overflow
         </button>
       </div>
       <textarea id="msg" placeholder="Text oder Link einfügen" aria-label="Nachricht"></textarea>
-      <div class="row"><button id="send" class="primary">An alle Geräte senden</button><button id="qrBtn">Satz und QR-Code</button><button id="fileBtn">Dateien</button><input id="fileIn" type="file" multiple hidden></div>
+      <div class="row"><button id="send" class="primary">An alle Geräte senden</button><button id="qrBtn">Für andere Geräte</button><button id="fileBtn">Dateien</button><input id="fileIn" type="file" multiple hidden></div>
       <span id="sendInfo" class="small"></span>
-      <div id="qrBox" class="col share hidden"><p id="qrPhrase" class="sentence" lang="en"></p><p>Auf dem anderen Gerät vici-studios.vercel.app/link öffnen und den Satz eintippen. Oder den Code scannen. Gültig für 12 Stunden, kein Konto nötig.</p><div id="qrImg" class="qr"></div><div class="row"><button id="phraseCopy">Satz kopieren</button><button id="qrCopy">Link kopieren</button></div></div>
-      <button id="openWeb" class="link" style="padding:0">Satz von jemandem eintippen</button>
+      <div id="qrBox" class="col share hidden"><b>Am Computer</b><p>1. Im Browser vici-studios.vercel.app/link öffnen.<br>2. Unter „Abholen“ diese sieben Wörter eintippen:</p><p id="qrPhrase" class="sentence" lang="en"></p><b>Mit dem Handy</b><p>Kamera auf den Code halten und antippen, was erscheint.</p><div id="qrImg" class="qr"></div><b>Die Person ist nicht bei dir?</b><div class="row"><button id="qrCopy">Link kopieren</button></div><p>Geht 12 Stunden, niemand braucht ein Konto.</p></div>
+      <button id="openWeb" class="link" style="padding:0">Sieben Wörter bekommen? Hier abholen</button>
     </div>
 
     <h2>Empfangen</h2>
@@ -569,7 +569,6 @@ async function share(files) {
 $('qrBtn').onclick = () => share([]);
 $('fileBtn').onclick = () => $('fileIn').click();
 $('fileIn').onchange = () => { const f = [...$('fileIn').files]; $('fileIn').value = ''; if (f.length) share(f); };
-$('phraseCopy').onclick = () => copy(phrase, $('phraseCopy'));
 $('openWeb').onclick = $('noAccount').onclick = () => D.openWeb();
 $('qrCopy').onclick = () => copy(qrUrl, $('qrCopy'));
 

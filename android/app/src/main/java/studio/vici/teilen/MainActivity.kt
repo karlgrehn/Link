@@ -314,6 +314,7 @@ class MainActivity : Activity() {
         if (signedIn()) top.add(st)
         homeInput = input
         input.setText(draft)
+        if (!signedIn()) top.add(Ui.text(this, "Leg etwas hinein und tippe auf „Teilen“. Dann siehst du, wie es auf das andere Gerät kommt.", 16).apply { setTextColor(white) }, 16)
         top.add(input, 16)
         val fb = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         filesBox = fb
@@ -343,8 +344,8 @@ class MainActivity : Activity() {
         } else top.add(Ui.flow(this, pick, Ui.pill(this, "Teilen", white, dark) { share(false) }), 8)
 
         // Empfangen, auf dem Hintergrund
-        low.add(Ui.text(this, "Empfangen", 24, bold = true))
-        low.add(Ui.text(this, "Tippe die sieben Wörter ein, die das andere Gerät zeigt.", 16, muted = true), 8)
+        low.add(Ui.text(this, "Abholen", 24, bold = true))
+        low.add(Ui.text(this, "Das andere Gerät zeigt sieben englische Wörter. Tippe sie hier ein oder scanne den Code.", 16, muted = true), 8)
         val phrase = Ui.plainField(this, "quiet foxes paint golden lamps near rivers", p.text, (p.muted and 0xFFFFFF) or 0xC0000000.toInt(), 1).apply {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             textLocale = java.util.Locale.ENGLISH
@@ -353,8 +354,15 @@ class MainActivity : Activity() {
         low.add(Ui.divider(this)); low.getChildAt(low.childCount - 1).apply { setBackgroundColor(p.muted); layoutParams.height = Ui.dp(this@MainActivity, 1) }
         val err = Ui.text(this, "", 14, muted = true)
         low.add(err, 8)
+        phrase.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) { val t = s.toString(); err.text = if (Drop.parseUrl(t.trim()) != null) "" else Drop.phraseHint(t) }
+        })
         low.add(Ui.flow(this,
-            Ui.pill(this, "Öffnen", p.text, p.bg) {
+            Ui.pill(this, "Abholen", p.text, p.bg) {
+                val link = phrase.text.toString().trim()
+                if (Drop.parseUrl(link) != null) { phrase.setText(""); startActivity(Intent(this, DropActivity::class.java).putExtra("url", link)); return@pill }
                 val (ok, why) = Drop.readPhrase(phrase.text.toString())
                 err.text = why ?: ""
                 if (ok != null) { phrase.setText(""); startActivity(Intent(this, DropActivity::class.java).putExtra("phrase", ok)) }

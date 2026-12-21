@@ -58,12 +58,15 @@ progress::-webkit-progress-value{background:#fff}
 progress::-moz-progress-bar{background:#fff}
 
 /* Ergebnis: der Satz ist die Hauptsache */
-.ready{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:48px;align-items:center;padding:56px var(--pad);min-height:min(640px,calc(100vh - 72px))}
-.words{display:flex;flex-direction:column;gap:20px}
-.words h2{font-size:16px}
-.sentence{font-size:clamp(32px,4.2vw,52px);font-weight:600;line-height:1.18;letter-spacing:-.02em;max-width:16ch;text-wrap:balance;user-select:all}
-.how{max-width:44ch}
-.how b{font-weight:600;white-space:nowrap}
+.ready{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:40px 64px;align-content:center;align-items:start;padding:56px var(--pad);min-height:min(640px,calc(100vh - 72px))}
+.ready h2,.more{grid-column:1/-1}
+.ready h3{font-size:16px;font-weight:600}
+.words,.scan{display:flex;flex-direction:column;gap:12px}
+.steps{padding-left:1.3em}
+.steps b{font-weight:600;white-space:nowrap}
+.scan p{max-width:320px}
+.lead{max-width:44ch}
+.sentence{font-size:clamp(32px,4.2vw,52px);font-weight:600;line-height:1.18;letter-spacing:-.02em;max-width:16ch;margin-top:12px;text-wrap:balance;user-select:all}
 .qr{background:#fff;padding:20px;line-height:0;justify-self:start}
 .qr svg{width:min(280px,64vw);height:auto;aspect-ratio:1}
 .low{font-size:14px}

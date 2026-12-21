@@ -260,6 +260,7 @@ object Ui {
                         (if (caps) InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS else 0)
                 }
             }
+            typeface = regularFont(c) // Passwortfelder stellen sonst auf Festbreitenschrift um
         }
     }
 

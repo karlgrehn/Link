@@ -34,16 +34,32 @@
   // Prüft eine Eingabe. { phrase } wenn gültig, sonst { error }.
   function readPhrase(input) {
     const words = String(input).toLowerCase().split(/[^a-z]+/).filter(Boolean);
-    if (words.length !== SLOTS.length) return { error: `Der Satz hat ${SLOTS.length} Wörter, du hast ${words.length}.` };
+    if (words.length !== SLOTS.length) return { error: `Es müssen genau ${SLOTS.length} Wörter sein. Bei dir sind es ${words.length}.` };
     const out = [];
     for (let i = 0; i < words.length; i++) {
       const list = LINKED_WORDS[SLOTS[i]];
       if (list.includes(words[i])) { out.push(words[i]); continue; }
       const hits = list.filter((w) => near(w, words[i]));
-      if (hits.length !== 1) return { error: `„${words[i]}“ kommt an dieser Stelle nicht vor. Prüfe das Wort.` };
+      if (hits.length !== 1) return { error: `Wort ${i + 1} stimmt nicht: „${words[i]}“. Schau noch einmal auf das andere Gerät.` };
       out.push(hits[0]);
     }
     return { phrase: out.join(' ') };
+  }
+
+  /** Hilfe schon beim Tippen: das erste falsche Wort oder wie viele noch fehlen. */
+  function phraseHint(input) {
+    const text = String(input).toLowerCase(), words = text.split(/[^a-z]+/).filter(Boolean);
+    if (!words.length) return '';
+    if (words.length > SLOTS.length) return `Das sind zu viele Wörter. Es müssen genau ${SLOTS.length} sein.`;
+    const ended = /[^a-z]$/.test(text);
+    let done = 0;
+    for (let i = 0; i < words.length; i++) {
+      const list = LINKED_WORDS[SLOTS[i]];
+      if (list.includes(words[i]) || list.filter((w) => near(w, words[i])).length === 1) done++;
+      else if (i < words.length - 1 || ended) return `Wort ${i + 1} stimmt nicht: „${words[i]}“. Schau noch einmal auf das andere Gerät.`;
+    }
+    const left = SLOTS.length - done;
+    return left === 0 ? 'Alle Wörter passen. Jetzt auf „Abholen“.' : left === 1 ? 'Noch ein Wort.' : `Noch ${left} Wörter.`;
   }
 
   async function hmac(key, text) {
@@ -206,5 +222,5 @@
   };
   const explain = (e) => messages[e && e.code] || 'Das hat nicht geklappt. Versuch es noch einmal.';
 
-  globalThis.Linked = { makePhrase, readPhrase, phraseKeys, send, remove, parseUrl, redeem, open, download, explain, sealedSize, MAX_BYTES, MAX_FILES };
+  globalThis.Linked = { makePhrase, readPhrase, phraseHint, phraseKeys, send, remove, parseUrl, redeem, open, download, explain, sealedSize, MAX_BYTES, MAX_FILES };
 })();

@@ -70,17 +70,20 @@ class QrActivity : Activity() {
     private fun ready(s: Drop.Sent) {
         val white = -1
         val (root, top, low) = Ui.fieldPage(this)
-        top.add(Ui.bar(this, "Bereit zum Abholen", white))
-        top.add(Ui.text(this, s.phrase, 32, bold = true).apply { setTextColor(white); setTextIsSelectable(true); textLocale = Locale.ENGLISH }, 24)
-        top.add(Ui.text(this, "Auf dem anderen Gerät ${Drop.SITE.removePrefix("https://")} öffnen und den Satz eintippen. Oder den Code scannen.", 16).apply { setTextColor(white) }, 16)
-        top.add(Ui.qr(this, s.url, 232), 24)
-        top.add(Ui.flow(this,
-            Ui.action(this, R.drawable.ic_copy, "Satz kopieren", white) { Ui.copy(this, s.phrase) },
-            Ui.action(this, R.drawable.ic_share, "Link senden", white) {
-                startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, s.url), null))
-            }), 16)
+        fun line(t: String, size: Int = 16, bold: Boolean = false) = Ui.text(this, t, size, bold = bold).apply { setTextColor(white) }
+        top.add(Ui.bar(this, "Fertig zum Abholen", white))
+        top.add(line("Am Computer", bold = true), 24)
+        top.add(line("1. Im Browser ${Drop.SITE.removePrefix("https://")} öffnen.\n2. Unter „Abholen“ diese sieben Wörter eintippen:"), 4)
+        top.add(line(s.phrase, 32, true).apply { setTextIsSelectable(true); textLocale = Locale.ENGLISH }, 12)
+        top.add(line("Mit einem anderen Handy", bold = true), 32)
+        top.add(line("Kamera auf den Code halten und antippen, was erscheint."), 4)
+        top.add(Ui.qr(this, s.url, 232), 16)
+        top.add(line("Die Person ist nicht bei dir?", bold = true), 32)
+        top.add(Ui.flow(this, Ui.action(this, R.drawable.ic_share, "Link schicken", white) {
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, s.url), null))
+        }))
         val until = SimpleDateFormat("HH:mm", Locale.GERMANY).format(Date(System.currentTimeMillis() + 12 * 3600_000L))
-        val info = Ui.text(this, "Abrufbar bis $until Uhr. Kein Konto nötig, auch nicht auf dem anderen Gerät.", 16, muted = true)
+        val info = Ui.text(this, "Geht bis $until Uhr. Danach ist alles gelöscht. Niemand braucht ein Konto.", 16, muted = true)
         low.add(info)
         low.add(Ui.flow(this,
             Ui.pill(this, "Fertig", Ui.palette(this).text, Ui.palette(this).bg) { finish() },

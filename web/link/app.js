@@ -58,7 +58,7 @@
     try {
       sent = await L.send({ text, files, origin: location.origin, signal: abort.signal, onProgress: (p) => { $('bar').value = p; $('sendInfo').textContent = 'Wird hochgeladen, ' + Math.floor(p * 100) + ' %'; } });
       $('sentence').textContent = sent.phrase;
-      $('until').textContent = 'Abrufbar bis ' + time(Date.now() + 12 * 3600e3) + ' Uhr.';
+      $('until').textContent = 'Geht bis ' + time(Date.now() + 12 * 3600e3) + ' Uhr. Danach ist alles gelöscht.';
       drawQr(sent.url);
       $('text').value = ''; files = []; $('sendInfo').textContent = '';
       view('ready');
@@ -80,9 +80,10 @@
   $('file').onchange = () => { addFiles($('file').files); $('file').value = ''; };
   $('text').onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) send(); };
   $('where').textContent = location.host + '/link';
-  $('copyPhrase').onclick = () => copy(sent.phrase, $('copyPhrase'));
-  $('copyUrl').onclick = () => copy(sent.url, $('copyUrl'));
-  show('shareUrl', !!navigator.share);
+    $('copyUrl').onclick = () => copy(sent.url, $('copyUrl'));
+  // Am Handy das Teilen-Menü, am Computer Kopieren. Nur ein Knopf, damit niemand wählen muss.
+  const sheet = !!navigator.share && matchMedia('(pointer: coarse)').matches;
+  show('shareUrl', sheet); show('copyUrl', !sheet);
   $('shareUrl').onclick = () => navigator.share({ url: sent.url }).catch(() => {});
   $('again').onclick = () => { view('start'); $('text').focus(); };
   $('wipe').onclick = async () => {
@@ -135,6 +136,13 @@
     $('h-got').focus();
   }
   const redeem = async () => {
+    // Wer statt der Wörter den Link einfügt, kommt auch ans Ziel.
+    const ref = L.parseUrl($('phrase').value.trim());
+    if (ref) {
+      try { await openDrop(async () => ref); $('phrase').value = ''; }
+      catch (e) { view('start'); $('recvInfo').textContent = L.explain(e); }
+      return;
+    }
     const r = L.readPhrase($('phrase').value);
     if (r.error) { $('recvInfo').textContent = r.error; return; }
     $('phrase').value = r.phrase; $('recvInfo').textContent = '';
@@ -142,6 +150,7 @@
     catch (e) { view('start'); $('recvInfo').textContent = L.explain(e); $('phrase').focus(); }
   };
   $('redeem').onsubmit = (e) => { e.preventDefault(); redeem(); };
+  $('phrase').oninput = () => { $('recvInfo').textContent = L.parseUrl($('phrase').value.trim()) ? '' : L.phraseHint($('phrase').value); };
   $('phrase').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); redeem(); } };
 
   function fromUrl() {

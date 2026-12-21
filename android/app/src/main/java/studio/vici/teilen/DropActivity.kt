@@ -16,7 +16,7 @@ class DropActivity : Activity() {
         super.onCreate(savedInstanceState)
         Ui.styleWindow(this)
         val (root, col) = Ui.page(this)
-        col.add(Ui.bar(this, "Empfangen"))
+        col.add(Ui.bar(this, "Abholen"))
         val info = Ui.text(this, "Wird geholt und entschlüsselt", 16, muted = true)
         col.add(info, 16)
         setContentView(root)
