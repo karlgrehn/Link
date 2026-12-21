@@ -47,7 +47,7 @@ tap('quiet foxes paint golden lamps near rivers'); sh("input text '%s'" % phrase
 tap('Öffnen'); find('Vom Web ans Handy'); shot('4-empfangen')
 tap('Laden'); find('Öffnen'); shot('5-gespeichert')
 print(sh('ls -l /sdcard/Download')); assert 'Test-Datei' in sh('ls /sdcard/Download')
-got = adb('exec-out', 'sh', '-c', "'cat /sdcard/Download/Test-Datei.bin'"); assert got == bytes((i * 31) % 256 for i in range(1500000)), len(got)
+got = adb('exec-out', 'cat', '/sdcard/Download/Test-Datei.bin'); assert got == bytes((i * 31) % 256 for i in range(1500000)), len(got)
 tap('Zurück'); find('Empfangen')
 # Teilen-Menü mit Datei
 uri = re.search(r'_id=(\d+)', sh('content query --uri content://media/external/downloads --projection _id')).group(1)
