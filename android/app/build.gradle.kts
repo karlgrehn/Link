@@ -3,6 +3,8 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val keystore: String? = System.getenv("LINKED_KEYSTORE")
+
 android {
     namespace = "studio.vici.teilen"
     compileSdk = 36
@@ -17,18 +19,22 @@ android {
     }
 
     signingConfigs {
-        create("release") {
-            storeFile = file("../teilen.jks")
-            storePassword = System.getenv("TEILEN_STORE_PASS") ?: "teilen-vici-2026"
-            keyAlias = "teilen"
-            keyPassword = System.getenv("TEILEN_KEY_PASS") ?: "teilen-vici-2026"
+        // Schlüssel und Passwort kommen nur aus der Umgebung (GitHub-Secrets), nie aus dem Repo.
+        if (!keystore.isNullOrBlank()) create("release") {
+            storeFile = file(keystore)
+            storePassword = System.getenv("LINKED_KEYSTORE_PASSWORD")
+            keyAlias = "linked"
+            keyPassword = System.getenv("LINKED_KEYSTORE_PASSWORD")
         }
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            // Ohne Schlüssel (Probebau) mit dem Debug-Schlüssel: installierbar, aber nie ein Update der echten App.
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 

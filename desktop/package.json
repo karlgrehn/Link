@@ -20,6 +20,8 @@
   "build": {
     "appId": "vici.studio.link",
     "productName": "Linked",
+    "compression": "maximum",
+    "electronLanguages": ["de", "en-US"],
     "files": [
       "main.js",
       "preload.js",

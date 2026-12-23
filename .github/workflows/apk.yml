@@ -40,8 +40,19 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.11.1
-      - name: APK und AAB bauen (signiert)
-        run: gradle -p android assembleRelease bundleRelease --no-daemon --stacktrace
+      - name: APK und AAB bauen
+        env:
+          KS_B64: ${{ secrets.LINKED_KEYSTORE_BASE64 }}
+          LINKED_KEYSTORE_PASSWORD: ${{ secrets.LINKED_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            export LINKED_KEYSTORE="$RUNNER_TEMP/linked.jks"
+            echo "$KS_B64" | base64 -d > "$LINKED_KEYSTORE"
+          elif [ "$GITHUB_REF" = refs/heads/main ]; then
+            echo "Secret LINKED_KEYSTORE_BASE64 fehlt. Ohne den echten Schlüssel wird nichts veröffentlicht."; exit 1
+          fi
+          gradle -p android assembleRelease bundleRelease --no-daemon --stacktrace
+          rm -f "$RUNNER_TEMP/linked.jks"
       - name: Dateien umbenennen
         run: |
           cp android/app/build/outputs/apk/release/app-release.apk linked.apk

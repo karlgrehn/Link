@@ -16,4 +16,4 @@ Adresse und nicht in der Datenbank. Dateien liegen verschlüsselt im privaten Bu
 Sicherheit mit Konto: Schlüssel (128 Bit) entsteht auf dem Gerät. Daraus werden per HKDF ein Zugangstoken (geht an den Server) und ein
 AES-256-GCM-Schlüssel (bleibt auf den Geräten) abgeleitet. Der Server speichert nur verschlüsselte Blobs, 24 h, max. 100 pro Kanal.
 
-Das Repo muss privat bleiben, weil `android/teilen.jks` zum Signieren der APK dabeiliegt.
+Der Signierschlüssel liegt nur in den GitHub-Secrets `LINKED_KEYSTORE_BASE64` und `LINKED_KEYSTORE_PASSWORD`, nie im Repo.

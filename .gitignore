@@ -9,3 +9,5 @@ server/src/html.gen.mjs
 local.properties
 node_modules/
 dist/
+*.jks
+*.keystore
