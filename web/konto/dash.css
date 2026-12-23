@@ -1,0 +1,159 @@
+/* Dashboard. Jeder Abschnitt trägt die Farben seiner App, Schrift und Formen sind überall gleich. */
+#dash{--ink:#0f0e0d;--glut:#ff6b3d;--nacht:#0f1214;--sand:#f2e6d1;--sand2:#e2d4b8;--rost:#b93f10;--blau:#2f5bff;--px:max(20px,5vw);font-variant-numeric:tabular-nums}
+#dash [hidden]{display:none!important}
+#dash button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+#dash h1,#dash h2,#dash h3{letter-spacing:-.01em;margin:0}
+#dash h2{font-size:28px;font-weight:600}
+#dash h3{font-size:16px;font-weight:600}
+#dash ul{list-style:none}
+#dash section{padding:72px var(--px)}
+#dash .leise{font-size:14px;opacity:.78}
+#dash .fig{display:block;font-size:clamp(40px,5vw,68px);line-height:1;letter-spacing:-.035em;font-weight:400;white-space:nowrap}
+#dash .fig i{font-style:normal;font-size:.38em;letter-spacing:0;margin:0 .35em 0 .15em}
+#dash .fig i:last-child{margin-right:0}
+
+/* Kopf */
+#dash .kopf{background:var(--acc);color:var(--ink);padding:0 var(--px) 40px}
+#dash .leiste{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:72px;padding:0}
+#dash .leiste nav{display:flex;gap:28px}
+#dash .leiste a{display:inline-flex;align-items:center;min-height:48px;text-decoration:none}
+#dash .leiste nav a:hover{text-decoration:underline}
+#dash .leiste .bild{min-height:44px;justify-content:center}
+#dash .bild{width:44px;height:44px;border-radius:50%;background:var(--ink);color:var(--acc);overflow:hidden;display:flex;align-items:center;justify-content:center;font-weight:600;flex:none}
+#dash .bild img{width:100%;height:100%;object-fit:cover}
+#dash .gruss{display:flex;align-items:flex-end;justify-content:space-between;gap:24px 48px;flex-wrap:wrap;padding:32px 0 40px}
+#dash h1{font-size:clamp(30px,3.4vw,44px);line-height:1.1;max-width:none}
+#dash .gruss p{margin-top:6px}
+#dash .woche{display:grid;grid-template-columns:repeat(7,minmax(0,56px));gap:4px}
+#dash .woche button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 0 10px;border-radius:12px;font-size:13px;line-height:1.3}
+#dash .woche b{font-size:20px;font-weight:600;line-height:1.15}
+#dash .woche button:hover{background:#0f0e0d1a}
+#dash .woche [aria-pressed=true]{background:var(--ink);color:var(--acc)}
+#dash .kern{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);border-top:1px solid var(--ink)}
+#dash .kern>div{padding:20px 20px 28px 0}
+#dash .kern>div+div{border-left:1px solid var(--ink);padding-left:20px}
+#dash .kern .fig{margin:14px 0 12px}
+
+/* Tagesband */
+#dash .band{border-top:1px solid var(--ink);padding-top:20px}
+#dash .bkopf{display:flex;justify-content:space-between;align-items:baseline;gap:16px;min-height:28px;margin-bottom:8px}
+#dash .bkopf p{text-align:right}
+#dash .spur{display:grid;grid-template-columns:132px minmax(0,1fr);align-items:center;font-size:14px}
+#dash .bahn{position:relative;height:44px}
+#dash .bahn::before{content:"";position:absolute;inset:6px 0;background:#0f0e0d17}
+#dash .bahn button,#dash .bahn .jetzt{position:absolute;top:0;bottom:0;left:var(--l)}
+#dash .bahn button{width:var(--w);min-width:6px}
+#dash .bahn button::before{content:"";position:absolute;inset:6px 0;background:var(--ink)}
+#dash .bahn button.hell::before{background:var(--sand)}
+#dash .bahn button.punkt{width:28px;margin-left:-14px}
+#dash .bahn button.punkt::before{inset:15px 7px;border-radius:50%}
+#dash .bahn button:hover::before,#dash .bahn button[aria-pressed=true]::before{outline:2px solid var(--ink);outline-offset:2px}
+#dash .bahn .jetzt{width:2px;margin-left:-1px;background:var(--ink)}
+#dash .bahn.leer::before{background:none;border:1px dashed #0f0e0d80}
+#dash .bahn.leer span{position:absolute;left:12px;top:11px;font-size:14px}
+#dash .uhr{display:flex;justify-content:space-between;margin:4px 0 0 132px;font-size:13px}
+#dash .uhr span{width:0;display:flex;justify-content:center;white-space:nowrap}#dash .uhr span:first-child{justify-content:flex-start}#dash .uhr span:last-child{justify-content:flex-end}
+
+/* Silence */
+#dash .sil{background:var(--nacht);color:#f2f0eb}
+#dash .zwei{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:48px 72px;margin-top:32px}
+#dash .saeulen{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));height:264px;margin-top:32px}
+#dash .saeulen button{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:8px;font-size:13px}
+#dash .saeulen em{font-style:normal;color:#a9a69e}
+#dash .saeulen u{display:block;width:26px;height:var(--h);min-height:26px;border-radius:13px;background:#f2f0eb}
+#dash .saeulen u.nix{opacity:.25}
+#dash .saeulen button:hover u{background:#ffc2a8}
+#dash .saeulen [aria-pressed=true] u{background:var(--glut)}
+#dash .saeulen [aria-pressed=true] em{color:#f2f0eb}
+#dash dl{display:block}
+#dash dl div{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:13px 0;border-bottom:1px solid #ffffff24}
+#dash dd{font-size:20px;font-weight:600;white-space:nowrap}
+#dash .rang{margin-top:32px}
+#dash .rang li{display:grid;grid-template-columns:24px 84px minmax(0,1fr) 56px;align-items:center;gap:8px;min-height:36px;font-size:15px}
+#dash .rang u{height:10px;width:var(--w);background:#f2f0eb66}
+#dash .rang .ich{font-weight:600}#dash .rang .ich u{background:var(--glut)}
+#dash .rang b{text-align:right;font-weight:inherit}
+
+/* Heart Beat: Kacheln wie in der App */
+#dash .heart{background:var(--sand);color:#1c1b19;padding:0}
+#dash .heart .titel{padding:56px var(--px) 28px}
+#dash .kacheln{display:grid;grid-template-columns:1.5fr 1fr 1fr 1fr;gap:2px}
+#dash .kacheln>div{padding:24px 24px 20px;background:var(--sand2);display:flex;flex-direction:column;min-height:206px}
+#dash .kacheln>.dk{--li:var(--glut);background:#1c1b19;color:var(--sand)}
+#dash .kacheln>.schritte{grid-row:span 2;background:#e85a1a;color:var(--ink);padding:28px 32px 32px var(--px)}
+#dash .schritte .fig{font-size:clamp(56px,7vw,96px);margin:12px 0}
+#dash .stufen{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;margin:auto 0 16px;padding-top:32px}
+#dash .stufen i{height:22px;background:#0f0e0d2e}#dash .stufen i.an{background:var(--ink)}
+#dash .kacheln b{font-size:26px;font-weight:600;line-height:1.2}
+#dash .kacheln svg{width:100%;height:72px;margin-top:auto;overflow:visible}
+#dash .kacheln path{fill:none;stroke:var(--li,#b93f10);stroke-width:2;vector-effect:non-scaling-stroke}
+#dash .kacheln circle{fill:var(--li,#b93f10)}
+#dash .tagz{display:grid;grid-template-columns:repeat(7,1fr);font-size:13px;text-align:center;opacity:.75;margin:6px -7% 0}
+
+/* Vergleich */
+#dash .verg{background:var(--acc);color:var(--ink)}
+#dash .vkopf{display:flex;justify-content:space-between;align-items:flex-start;gap:24px 48px;flex-wrap:wrap}
+#dash .satz{font-size:clamp(22px,2.5vw,32px);line-height:1.25;max-width:30ch;letter-spacing:-.01em}
+#dash .wahl{display:flex;flex-wrap:wrap;gap:4px}
+#dash .wahl button{min-height:44px;padding:0 16px;border-radius:12px}
+#dash .wahl button:hover{background:#0f0e0d1a}
+#dash .wahl [aria-pressed=true]{background:var(--ink);color:var(--acc)}
+#dash .spiegel{display:grid;grid-template-columns:repeat(30,minmax(0,1fr));margin-top:12px}
+#dash .spiegel button{display:grid;grid-template-rows:120px 120px;gap:2px;padding:0 1px}
+#dash .spiegel u{display:block;background:var(--ink);height:var(--h);align-self:end}
+#dash .spiegel u+u{align-self:start;background:var(--sand)}
+#dash .spiegel button:hover u,#dash .spiegel button:focus-visible u{outline:2px solid var(--ink)}
+#dash .ach{display:flex;justify-content:space-between;gap:16px;margin-top:28px;font-size:14px}
+#dash .ach+.spiegel+.ach{margin-top:12px}
+
+/* Get Out und Linked */
+#dash .paar{display:grid;grid-template-columns:1fr 1fr}
+#dash .out{background:#fff;color:#111}
+#dash .out .zahl{margin:28px 0 32px}
+#dash .out li{display:flex;justify-content:space-between;gap:16px;padding:14px 0;border-top:1px solid #e4e4e4}
+#dash .out li span:last-child{color:#666;white-space:nowrap}
+#dash .out li.next span:last-child{color:var(--blau);font-weight:600}
+#dash .lin{position:relative;overflow:hidden;background:var(--rost);color:#fff}
+#dash .lin>svg{position:absolute;right:-6%;bottom:-14%;width:62%;fill:#93300a}
+#dash .lin>*:not(svg){position:relative}
+#dash .lin .zahl{margin:28px 0 32px}
+#dash .lin li{display:flex;justify-content:space-between;gap:16px;padding:14px 0;border-top:1px solid #ffffff59}
+
+/* Noch offen: Zeilen wie auf der Startseite */
+#dash .offen{background:var(--cream);color:#171513}
+#dash .offen ul{border-top:1px solid #171513;margin-top:24px}
+#dash .offen a{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto;gap:8px 32px;align-items:baseline;padding:24px 0;border-bottom:1px solid #171513;text-decoration:none}
+#dash .offen a b{font-size:28px;font-weight:600;line-height:1.1}
+#dash .offen a:hover,#dash .offen a:focus-visible{background:var(--ink);color:var(--cream);outline:0;box-shadow:-5vw 0 0 var(--ink),5vw 0 0 var(--ink)}
+
+/* Konto */
+#dash .konto{background:#2b2a28;color:#e9e3da}
+#dash .konto dl{max-width:640px;margin-top:20px}
+#dash .konto dd{font-size:16px;font-weight:400;overflow:hidden;text-overflow:ellipsis}
+#dash .taten{display:flex;flex-wrap:wrap;gap:4px 28px;margin-top:20px}
+#dash .taten button,#dash .taten label{min-height:48px;display:inline-flex;align-items:center;text-decoration:underline;text-underline-offset:5px;cursor:pointer}
+
+#dash :focus-visible{outline:2px solid currentColor;outline-offset:3px}
+@media(max-width:1000px){
+ #dash .leiste nav{display:none}
+ #dash .kacheln{grid-template-columns:1fr 1fr}
+ #dash .kacheln>.schritte{grid-column:1/-1;grid-row:auto}
+ #dash .kacheln>div:nth-child(4){background:#1c1b19;color:var(--sand);--li:var(--glut)}
+ #dash .kacheln>div:nth-child(5){background:var(--sand2);color:#1c1b19;--li:#b93f10}
+ #dash .zwei{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:760px){
+ #dash section{padding:52px var(--px)}
+ #dash .gruss{padding:16px 0 28px}
+ #dash .woche{width:100%;grid-template-columns:repeat(7,minmax(0,1fr))}
+ #dash .kern{grid-auto-flow:row;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ #dash .kern>div:nth-child(odd){border-left:0;padding-left:0}
+ #dash .kern>div:nth-child(n+3){border-top:1px solid var(--ink)}
+ #dash .kern .fig{font-size:clamp(30px,10vw,44px)}
+ #dash .bkopf{flex-direction:column;gap:0;min-height:52px}#dash .bkopf p{text-align:left}
+ #dash .spur{grid-template-columns:minmax(0,1fr);padding-top:6px}
+ #dash .uhr{margin-left:0}
+ #dash .kacheln>div{padding:20px 20px 16px;min-height:184px}
+ #dash .paar{grid-template-columns:minmax(0,1fr)}
+ #dash .offen a{grid-template-columns:minmax(0,1fr)}
+}
