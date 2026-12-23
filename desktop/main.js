@@ -358,15 +358,26 @@ function simulatePaste() {
     }
   });
 }
+// Ganze Zwischenablage merken, nicht nur Text: sonst ginge ein kopiertes Bild oder formatierter Text verloren.
+function clipSave() {
+  const c = { text: clipboard.readText(), html: clipboard.readHTML(), rtf: clipboard.readRTF() };
+  const image = clipboard.readImage();
+  if (!image.isEmpty()) c.image = image;
+  for (const k of ['text', 'html', 'rtf']) if (!c[k]) delete c[k];
+  return c;
+}
+function clipRestore(c) { if (Object.keys(c).length) clipboard.write(c); else clipboard.clear(); }
+
 async function teamCopy() {
   if (!win) return;
-  const before = clipboard.readText();
+  if (process.platform !== 'win32' && process.platform !== 'darwin') { popup('Team-Kopieren ist auf Linux noch nicht möglich.'); return; }
+  const saved = clipSave();
+  clipboard.clear(); // so ist auch erkennbar, wenn derselbe Text noch einmal kopiert wird
   await simulateCopy();
   await sleep(150);
   const after = clipboard.readText();
-  clipboard.writeText(before); // eigene Zwischenablage sofort wiederherstellen
-  if (process.platform !== 'win32' && process.platform !== 'darwin') { popup('Team-Kopieren ist auf Linux noch nicht möglich.'); return; }
-  if (!after || after === before) { popup('Nichts ausgewählt.'); return; }
+  clipRestore(saved); // eigene Zwischenablage sofort wiederherstellen
+  if (!after) { popup('Nichts ausgewählt.'); return; }
   try {
     const ok = await win.webContents.executeJavaScript(`window.teilenTeamCopy && window.teilenTeamCopy(${JSON.stringify(after)})`);
     popup(ok ? 'An Team gesendet.' : 'Senden fehlgeschlagen. Bist du angemeldet?');
@@ -375,11 +386,11 @@ async function teamCopy() {
 async function teamPaste() {
   if (process.platform !== 'win32' && process.platform !== 'darwin') { popup('Team-Einfügen ist auf Linux noch nicht möglich.'); return; }
   if (!lastTeamText) { popup('Noch nichts vom Team erhalten.'); return; }
-  const before = clipboard.readText();
+  const saved = clipSave();
   clipboard.writeText(lastTeamText);
   await simulatePaste();
   await sleep(150);
-  clipboard.writeText(before); // eigene Zwischenablage auch hier wiederherstellen
+  clipRestore(saved); // eigene Zwischenablage auch hier wiederherstellen
 }
 
 function applyHotkey() {

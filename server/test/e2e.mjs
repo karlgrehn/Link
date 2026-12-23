@@ -176,6 +176,19 @@ ok(rd.status === 200 && s3.objects.size === 0 && (await db.query('select count(*
 let pl = false;
 for (let i = 0; i < 25; i++) { const x = await fetch(BASE + '/v1/phrase', { method: 'POST', body: JSON.stringify({ l: 'A'.repeat(43) }) }); if (x.status === 429) { pl = true; break; } }
 ok(pl, 'Raten wird gebremst');
+const von = (xff, pfad, body) => fetch(BASE + pfad, { method: 'POST', headers: { 'x-forwarded-for': xff }, body: JSON.stringify(body) }).then((x) => x.status);
+ok(await von('9.9.9.1', '/v1/phrase', { l: 'A'.repeat(43) }) === 404, 'andere Absender sind davon nicht betroffen');
+let gefaelscht = 0;
+for (let i = 0; i < 230; i++) if (await von(`8.8.${i}.1, 7.7.7.7`, '/v1/phrase', { l: 'A'.repeat(43) }) === 429) gefaelscht++;
+ok(gefaelscht >= 30, 'wechselnde gefälschte Absender werden trotzdem gebremst');
+const reserviert = [];
+for (let i = 0; i < 11; i++) reserviert.push(await von('6.6.6.6', '/v1/drop', { b: dblob, sizes: [100_000_000] }));
+ok(reserviert.slice(0, 10).every((x) => x === 200) && reserviert[10] === 429, 'ein Absender kann den Speicher nicht allein belegen');
+ok(await von('6.6.6.7', '/v1/drop', { b: dblob, sizes: [100] }) === 200, 'andere können weiter senden');
+const viele = [], halt = new AbortController();
+for (let i = 0; i < 31; i++) viele.push((await fetch(BASE + '/v1/stream', { signal: halt.signal, headers: { 'x-forwarded-for': '5.5.5.5', Authorization: 'Bearer ' + String(i).padStart(43, 'x') } })).status);
+halt.abort();
+ok(viele.slice(0, 30).every((x) => x === 200) && viele[30] === 503, 'ein Absender kann nicht alle Verbindungen belegen');
 
 acB.abort(); acC.abort(); acB2.abort();
 server.close(); s3.close();

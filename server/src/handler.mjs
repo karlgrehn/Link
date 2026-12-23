@@ -22,6 +22,9 @@ const MAX_TOTAL_BYTES = 4_000_000_000;       // Neon-Free hat 5 GB Speicher
 const PHRASE_LIMIT_PER_MIN = 20;
 const LOOKUP_RE = /^[A-Za-z0-9_-]{43}$/;
 const LIVE_LIMIT_PER_MIN = 600;
+const MAX_CLIENTS_PER_IP = 30;
+const DROP_BYTES_PER_IP = 1_000_000_000;     // reservierter Speicher je Absender und Frist, sonst belegt einer allein alles
+const HOP_FACTOR = 10;
 const b64uDec = (s) => Buffer.from(s, 'base64url');
 let jwks = { keys: [], at: 0 };
 async function loadJwks() {
@@ -66,6 +69,13 @@ function json(obj, status = 200) {
   });
 }
 
+// x-forwarded-for: Den vorderen Wert kann ein Aufrufer selbst setzen, der hintere stammt vom letzten Proxy,
+// kann aber für viele Nutzer gleich sein. Deshalb gilt die enge Grenze vorn und die weite (HOP_FACTOR) hinten.
+function ipsOf(req) {
+  const l = (req.headers.get('x-forwarded-for') || 'x').split(',').map((x) => x.trim()).filter(Boolean);
+  return { first: l[0] || 'x', hop: l[l.length - 1] || 'x' };
+}
+
 function channelOf(req) {
   const m = /^Bearer ([A-Za-z0-9_-]+)$/.exec(req.headers.get('authorization') || '');
   if (!m || !TOKEN_RE.test(m[1])) return null;
@@ -78,6 +88,7 @@ export function createApp(db, { html, pollMs = POLL_MS, store = null }) {
   let pollTimer = null;
   let pingTimer = null;
   let polling = false;
+  let swept = 0;
 
   function push(c, chunk) {
     try {
@@ -117,14 +128,24 @@ export function createApp(db, { html, pollMs = POLL_MS, store = null }) {
     }
   }
 
-  function hit(k, max) {
+  // Zählt n auf k und meldet, ob die Grenze eingehalten ist. Eine abgelehnte Menge (n > 1) wird nicht mitgezählt.
+  function hit(k, max, n = 1, windowMs = 60_000) {
     const now = Date.now();
-    const r = rate.get(k) || { n: 0, t: now };
-    if (now - r.t > 60_000) { r.n = 0; r.t = now; }
-    r.n++;
-    rate.set(k, r);
-    if (rate.size > 5000) rate.clear();
+    let r = rate.get(k);
+    if (!r || now >= r.end) { r = { n: 0, end: now + windowMs }; rate.delete(k); rate.set(k, r); }
+    if (n > 1 && r.n + n > max) return false;
+    r.n += n;
+    if (rate.size > 5000 && now - swept > 1000) {
+      // Nur Abgelaufenes entfernen. Alles zu leeren würde sämtliche Grenzen auf einmal aufheben.
+      swept = now;
+      for (const [x, v] of rate) if (now >= v.end) rate.delete(x);
+    }
+    if (rate.size > 50_000) for (const x of rate.keys()) if (x !== 'p*' && x !== k) { rate.delete(x); break; }
     return r.n <= max;
+  }
+
+  function hitIp(kind, ip, max, n = 1, windowMs = 60_000) {
+    return hit(kind + ':' + ip.first, max, n, windowMs) && hit(kind + 'h:' + ip.hop, max * HOP_FACTOR, n, windowMs);
   }
 
   async function handleKey(req) {
@@ -154,7 +175,7 @@ export function createApp(db, { html, pollMs = POLL_MS, store = null }) {
   }
 
   async function createDrop(req, ip) {
-    if (!hit('d:' + ip, DROP_LIMIT_PER_MIN)) return jsonCors({ error: 'rate' }, 429);
+    if (!hitIp('d', ip, DROP_LIMIT_PER_MIN)) return jsonCors({ error: 'rate' }, 429);
     let body;
     try { body = await req.json(); } catch { return jsonCors({ error: 'json' }, 400); }
     const { b, sizes = [], l, w } = body || {};
@@ -170,6 +191,7 @@ export function createApp(db, { html, pollMs = POLL_MS, store = null }) {
         await sweep();
         if (await total() + bytes > MAX_TOTAL_BYTES) return jsonCors({ error: 'full' }, 507);
       }
+      if (!hitIp('b', ip, DROP_BYTES_PER_IP, bytes, KEEP_HOURS * 3_600_000)) return jsonCors({ error: 'rate' }, 429);
     }
     const id = randomBytes(12).toString('base64url');
     const del = randomBytes(18).toString('base64url');
@@ -185,11 +207,11 @@ export function createApp(db, { html, pollMs = POLL_MS, store = null }) {
 
   async function handleDrop(req, url) {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
-    const ip = (req.headers.get('x-forwarded-for') || 'x').split(',')[0].trim();
+    const ip = ipsOf(req);
     if (req.method === 'POST') return createDrop(req, ip);
     const id = url.pathname.split('/').pop();
     if (!/^[A-Za-z0-9_-]{16}$/.test(id)) return jsonCors({ error: 'id' }, 400);
-    if (!hit('g:' + ip, 120)) return jsonCors({ error: 'rate' }, 429);
+    if (!hitIp('g', ip, 120)) return jsonCors({ error: 'rate' }, 429);
     if (req.method === 'DELETE') {
       const m = /^Bearer ([A-Za-z0-9_-]{24})$/.exec(req.headers.get('authorization') || '');
       if (!m) return jsonCors({ error: 'auth' }, 401);
@@ -209,8 +231,8 @@ export function createApp(db, { html, pollMs = POLL_MS, store = null }) {
   async function handlePhrase(req) {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     if (req.method !== 'POST') return jsonCors({ error: 'method' }, 405);
-    const ip = (req.headers.get('x-forwarded-for') || 'x').split(',')[0].trim();
-    if (!hit('p:' + ip, PHRASE_LIMIT_PER_MIN) || !hit('p*', 600)) return jsonCors({ error: 'rate' }, 429);
+    const ip = ipsOf(req);
+    if (!hitIp('p', ip, PHRASE_LIMIT_PER_MIN) || !hit('p*', 600)) return jsonCors({ error: 'rate' }, 429);
     let body;
     try { body = await req.json(); } catch { return jsonCors({ error: 'json' }, 400); }
     if (!body || !LOOKUP_RE.test(body.l)) return jsonCors({ error: 'l' }, 400);
@@ -273,6 +295,11 @@ export function createApp(db, { html, pollMs = POLL_MS, store = null }) {
     if ([...clients].filter((c) => c.channel === channel).length >= MAX_CLIENTS_PER_CHANNEL) {
       return json({ error: 'too_many_devices' }, 429);
     }
+    const ip = ipsOf(req);
+    const same = [...clients].filter((c) => c.ip.hop === ip.hop);
+    if (same.length >= MAX_CLIENTS_PER_IP * HOP_FACTOR || same.filter((c) => c.ip.first === ip.first).length >= MAX_CLIENTS_PER_IP) {
+      return json({ error: 'busy' }, 503);
+    }
     const since = url.searchParams.get('since');
     let cursor;
     if (since === null || since === 'latest') {
@@ -284,7 +311,7 @@ export function createApp(db, { html, pollMs = POLL_MS, store = null }) {
     let client;
     const stream = new ReadableStream({
       start(controller) {
-        client = { channel, floor: cursor, seen: new Set(), controller };
+        client = { channel, ip, floor: cursor, seen: new Set(), controller };
         clients.add(client);
         push(client, `retry: 3000\n\nevent: hello\ndata: ${JSON.stringify({ cursor })}\n\n`);
         ensureTimers();

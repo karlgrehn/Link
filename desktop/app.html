@@ -407,6 +407,8 @@ function render() {
 }
 
 function onMessage(m) {
+  // Nachgeholtes nur in die Liste: kein Fenster und kein Überschreiben der Zwischenablage mit altem Diktat.
+  if (Date.now() - (m.ts || Date.now()) > 10 * 60_000) { items.unshift(m); if (items.length > 20) items.pop(); render(); return; }
   if (m.voice) { // fertiges Diktat: in die Zwischenablage, Anzeige abschließen
     $('liveBox').classList.remove('hidden'); $('liveTitle').textContent = 'Diktat fertig, in der Zwischenablage'; $('liveText').textContent = m.d;
     clearTimeout(liveTimer); liveTimer = setTimeout(() => $('liveBox').classList.add('hidden'), 20000);
@@ -434,7 +436,9 @@ D.onDiscard((ts) => {
 });
 
 async function loop(id) {
-  let since = 'latest', backoff = 1000;
+  // Letzten Stand merken: Was ankam, während der Computer aus war, liegt noch bis zu 12 Stunden auf dem Server.
+  let since = localStorage.getItem('link.since') || 'latest', backoff = 1000;
+  const merke = (v) => { since = v; localStorage.setItem('link.since', String(v)); };
   while (id === loopId) {
     ac = new AbortController();
     let last = Date.now();
@@ -442,9 +446,9 @@ async function loop(id) {
     setStatus('connecting');
     try {
       await readEvents(BASE, session.token, since, async (ev) => {
-        if (ev.event === 'hello') { if (since === 'latest') since = ev.data.cursor; setStatus('on'); backoff = 1000; return; }
+        if (ev.event === 'hello') { if (since === 'latest') merke(ev.data.cursor); setStatus('on'); backoff = 1000; return; }
         if (ev.event === 'live') { if (ev.data.s !== device) { try { onLive(await decrypt(session.aes, ev.data.b)); } catch {} } return; }
-        since = ev.id;
+        merke(ev.id);
         if (ev.data.s === device) return;
         try { onMessage(await decrypt(session.aes, ev.data.b)); } catch { /* fremder/defekter Blob */ }
       }, ac.signal, () => { last = Date.now(); });
@@ -625,7 +629,7 @@ D.getAppVersion().then((v) => { if (v) $('updInfo').textContent = 'Version ' + v
 $('toSettings').onclick = () => { paintSettings(); show('settings'); };
 $('back').onclick = () => show('home');
 $('logout').onclick = () => {
-  loopId++; ac && ac.abort(); localStorage.removeItem(LS); localStorage.removeItem(LE); session = null; items.length = 0; render();
+  loopId++; ac && ac.abort(); localStorage.removeItem(LS); localStorage.removeItem(LE); localStorage.removeItem('link.since'); session = null; items.length = 0; render();
   $('qrBox').classList.add('hidden'); $('liveBox').classList.add('hidden'); $('pw').value = '';
   show('login');
 };

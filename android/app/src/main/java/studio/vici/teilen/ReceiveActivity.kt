@@ -1,6 +1,7 @@
 package studio.vici.teilen
 
 import android.app.Activity
+import android.app.KeyguardManager
 import android.app.NotificationManager
 import android.content.Intent
 import android.net.Uri
@@ -11,6 +12,7 @@ import studio.vici.teilen.Ui.add
 /** Fenster, das bei neuen Daten aufgeht: Text lesen und kopieren. */
 class ReceiveActivity : Activity() {
     private var text = ""
+    private var hidden = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -24,14 +26,34 @@ class ReceiveActivity : Activity() {
         show(intent)
     }
 
+    /** Nach dem Entsperren den Inhalt zeigen, beim erneuten Sperren wieder verdecken. */
+    override fun onResume() {
+        super.onResume()
+        if (hidden != locked()) show(intent)
+    }
+
+    private fun locked() = getSystemService(KeyguardManager::class.java).isKeyguardLocked
+
     private fun show(i: Intent) {
         text = i.getStringExtra("text") ?: ""
         val from = i.getStringExtra("from") ?: "Gerät"
-        getSystemService(NotificationManager::class.java).cancel(2)
+        hidden = locked()
+        if (!hidden) getSystemService(NotificationManager::class.java).cancel(2)
         val (root, col) = Ui.page(this)
         val p = Ui.palette(this)
         col.add(Ui.bar(this, "Neu empfangen"))
         col.add(Ui.text(this, "Von $from", 14, muted = true), 8)
+        if (hidden) {
+            // Das Fenster geht auch über dem Sperrbildschirm auf: Inhalt erst nach dem Entsperren, es kann ein Passwort sein.
+            col.add(Ui.text(this, "Entsperre das Handy, um den Inhalt zu sehen.", 20), 24)
+            col.add(Ui.flow(this, Ui.pill(this, "Entsperren", p.text, p.bg) {
+                getSystemService(KeyguardManager::class.java).requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
+                    override fun onDismissSucceeded() { show(intent) }
+                })
+            }), 24)
+            setContentView(root)
+            return
+        }
         val drop = Drop.parseUrl(text) != null
         col.add(Ui.text(this, if (drop) text.replace(Regex(": https://\\S+/link/d#\\S+"), "") else text, 20).apply { setTextIsSelectable(true) }, 24)
         if (drop) {

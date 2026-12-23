@@ -179,6 +179,11 @@ class SyncService : Service() {
             .setAutoCancel(true)
             .setContentIntent(pi)
             .setCategory(Notification.CATEGORY_MESSAGE)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setPublicVersion(
+                Notification.Builder(this, "incoming").setSmallIcon(R.drawable.ic_stat)
+                    .setContentTitle("Neuer Eintrag von ${item.from}").build()
+            )
         fun act(action: String, label: String, req: Int): Notification.Action = Notification.Action.Builder(
             null, label,
             PendingIntent.getBroadcast(this, req, Intent(this, ActionReceiver::class.java).setAction(action).putExtra("text", item.text), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)

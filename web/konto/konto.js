@@ -49,9 +49,10 @@ $('#verifyform').addEventListener('submit',async e=>{e.preventDefault();
   $('#otp').value='';const s=await post('/sign-in/email',{email:mail,password:$('#pw').value||''});
   if(s.ok){$('#pw').value='';await afterSignIn()}else{show('auth');mode='in';say('msg','E-Mail bestätigt. Melde dich jetzt an.')}}
  catch(_){say('vmsg','Keine Verbindung.')}});
-$('#resend').onclick=async()=>{await post('/email-otp/send-verification-otp',{email:mail,type:'email-verification'});say('vmsg','Neuer Code ist unterwegs.')};
-$('#forgot').onclick=()=>{mail=$('#mail').value.trim();if(!mail){say('msg','Trag oben deine E-Mail ein.');return}
- post('/email-otp/send-verification-otp',{email:mail,type:'forget-password'});say('msg','');$('#fmail').textContent=mail;show('fsec')};
+$('#resend').onclick=async()=>{try{const r=await post('/email-otp/send-verification-otp',{email:mail,type:'email-verification'});say('vmsg',r.ok?'Neuer Code ist unterwegs.':msgOf(r))}catch(_){say('vmsg','Keine Verbindung.')}};
+$('#forgot').onclick=async()=>{mail=$('#mail').value.trim();if(!mail){say('msg','Trag oben deine E-Mail ein.');return}
+ try{const r=await post('/email-otp/send-verification-otp',{email:mail,type:'forget-password'});if(!r.ok){say('msg',msgOf(r));return}}catch(_){say('msg','Keine Verbindung.');return}
+ say('msg','');$('#fmail').textContent=mail;show('fsec')};
 $('#forgotform').addEventListener('submit',async e=>{e.preventDefault();
  try{const r=await post('/email-otp/reset-password',{email:mail,otp:$('#fotp').value.trim(),password:$('#fpw').value});
   if(!r.ok){say('fmsg',msgOf(r));return}
