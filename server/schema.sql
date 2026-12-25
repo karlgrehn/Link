@@ -30,3 +30,27 @@ create table if not exists phrases (
   wrapped text not null
 );
 create index if not exists phrases_drop on phrases (drop_id);
+
+-- Gemeinsame Sitzung: ein verschlüsselter Stand, den alle mit dem Schlüssel laufend ändern. rev zählt jede Änderung,
+-- tok ist der Fingerabdruck des Zugangs, touched_at der letzte Gebrauch (danach richtet sich die Frist).
+create table if not exists rooms (
+  id text primary key,
+  tok text not null,
+  blob text not null,
+  rev integer not null default 1,
+  created_at timestamptz not null default now(),
+  touched_at timestamptz not null default now()
+);
+create index if not exists rooms_touched on rooms (touched_at);
+create table if not exists room_files (
+  room_id text not null references rooms (id) on delete cascade,
+  fid text not null,
+  bytes bigint not null,
+  primary key (room_id, fid)
+);
+create table if not exists room_phrases (
+  lookup text primary key,
+  room_id text not null references rooms (id) on delete cascade,
+  wrapped text not null
+);
+create index if not exists room_phrases_room on room_phrases (room_id);

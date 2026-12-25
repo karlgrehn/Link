@@ -11,7 +11,7 @@ const db = new PGlite();
 await db.exec(readFileSync(new URL('../schema.sql', import.meta.url), 'utf8'));
 const s3 = await fakeS3();
 const store = createStore({ endpoint: s3.url, region: 'eu-central-1', accessKeyId: 'k', secretAccessKey: 's', bucket: 'drops' });
-const app = createApp(db, { html: '<html>x</html>', pollMs: 400, store });
+const app = createApp(db, { html: '<html>x</html>', pollMs: 400, roomPollMs: 200, store });
 const app2 = createApp(db, { html: 'x', pollMs: 400 }); // zweites Isolate, gleiche DB
 
 const server = http.createServer(async (req, res) => {
@@ -160,6 +160,12 @@ s3.objects.set(`/drops/${sent.id}/0`, o0.subarray(0, 1024 * 1024 + 16));
 ok(await L.download(viaUrl.files[0]).then(() => false, (e) => e.code === 'key'), 'gekürzte Datei fällt auf');
 const row = JSON.stringify((await db.query('select * from phrases')).rows) + JSON.stringify((await db.query('select * from drops')).rows);
 ok(!sent.phrase.split(' ').filter((w) => w.length > 4).some((w) => row.includes(w)), 'Datenbank kennt den Satz nicht');
+const satz = L.makePhrase('de');
+ok(satz.split(' ').length === 7 && L.readPhrase(satz).phrase === satz && L.readPhrase(satz).lang === 'de', 'deutscher Satz: ' + satz);
+ok(L.readPhrase('MUTIGE fuechse malen Goldene lampen fuer flüsse').phrase === 'mutige Füchse malen goldene Lampen für Flüsse', 'Umlaute auch als ae, oe, ue');
+ok(L.readPhrase('mutige Fuchse malen goldene Lampn für Flüsse').phrase === 'mutige Füchse malen goldene Lampen für Flüsse' && L.readPhrase('mutige Füchse blubb goldene Lampen für Flüsse').error.includes('Wort 3'), 'deutsche Tippfehler');
+ok((await L.phraseKeys('mutige Füchse')).lookup === (await L.phraseKeys('mutige fuechse')).lookup, 'gleicher Fingerabdruck für jede Schreibweise');
+ok(L.pickLang({ chosen: 'en', account: 'de' }) === 'en' && L.pickLang({ account: 'en', zone: 'Europe/Berlin' }) === 'en' && L.pickLang({ zone: 'Europe/Vienna', browser: 'en-US' }) === 'de' && L.pickLang({ zone: 'America/New_York', browser: 'en-US' }) === 'en', 'Sprache: Wahl, Konto, Standort');
 const w0 = sent.phrase.split(' ');
 ok(L.readPhrase(w0.slice(1).join(' ')).error && L.readPhrase(w0.with(1, 'xxxxxx').join(' ')).error, 'falscher Satz wird erklärt');
 ok(L.readPhrase('quiet foxs paint golden lapms near rivers').phrase === 'quiet foxes paint golden lamps near rivers', 'Tippfehler werden korrigiert');
@@ -173,6 +179,50 @@ const s2 = await L.send({ files: [new File(['x'], 'x')], origin: 'https://x' });
 await db.query("update drops set created_at = now() - interval '13 hours'");
 rd = await fetch(BASE + '/v1/sweep', { method: 'POST' });
 ok(rd.status === 200 && s3.objects.size === 0 && (await db.query('select count(*)::int as n from phrases')).rows[0].n === 0, 'Aufräumen löscht Dateien und Sätze');
+// Gemeinsame Sitzung: mehrere Geräte ändern gleichzeitig
+const bis = async (f, ms = 6000) => { const t = Date.now(); while (!f()) { if (Date.now() - t > ms) return false; await sleep(20); } return true; };
+ok(L.mergeText('ab cd', 'ab X cd', 'ab cd Y') === 'ab X cd Y' && L.mergeText('a', 'a1', 'a2') === 'a21' && L.mergeText('abc', '', 'abc') === '' && L.mergeText('abc', 'abcd', '') === 'd', 'Texte zusammenführen');
+ok(L.moveCaret('abc', 'Xabc', 1) === 2 && L.moveCaret('abc', 'abcX', 1) === 1, 'Cursor wandert mit');
+let weg = 0;
+const r1 = new L.Room({ lang: 'de' });
+ok(r1.phrase.split(' ').length === 7 && r1.url('https://x').length <= 60, 'Satz und Link sofort da: ' + r1.phrase);
+r1.setText('Milch');
+await r1.ready;
+const ref = await L.redeem(r1.phrase);
+ok(ref.id === null, 'Satz führt zur Sitzung');
+const r2 = new L.Room({ key: ref.raw, lang: 'en', onGone: () => weg++ });
+ok(await bis(() => r2.state.d === 'Milch'), 'zweites Gerät sieht den Text');
+ok(await bis(() => r2.phrase && r1.state.p.en === r2.phrase && r1.people === 2), 'zweites Gerät bekommt den Satz auf Englisch: ' + r2.phrase);
+ok((await L.redeem(r2.phrase)).raw.join() === r1.raw.join() && (await L.redeem(r1.phrase)).raw.join() === r1.raw.join(), 'beide Sätze führen zur selben Sitzung');
+r1.setText('Milch, Brot'); r2.setText('Bio-Milch');
+ok(await bis(() => r1.state.d === 'Bio-Milch, Brot' && r2.state.d === r1.state.d), 'gleichzeitige Änderungen gehen nicht verloren: ' + r1.state.d);
+for (let i = 0; i < 30; i++) { r1.setText(r1.state.d + i % 10); r2.setText('#' + r2.state.d); if (i % 6 === 0) { r1.flush(); r2.flush(); } await sleep(15); }
+ok(await bis(() => !r1.pending && !r2.pending && r1.state.d === r2.state.d) && r1.state.d === '#'.repeat(30) + 'Bio-Milch, Brot' + '012345678901234567890123456789', 'schnelles Tippen auf beiden: ' + r1.state.d.length);
+await r2.addFiles([new File([big], 'ü.bin'), new File(['zwei'], 'zwei.txt', { type: 'text/plain' })]);
+ok(await bis(() => r1.state.f.length === 2) && await eq(await r1.download(r1.state.f[0]), big), 'Dateien kommen live und unverändert an');
+const weg0 = r1.state.f[1].i; await r1.removeFile(weg0);
+ok(await bis(() => r2.state.f.length === 1) && s3.objects.size === 1, 'Datei entfernen gilt für alle');
+await r1.addFiles([new File([new Uint8Array(1)], 'x')].concat(Array.from({ length: 20 }, () => new File(['x'], 'y'))));
+ok(r1.problem === 'too_many' && r1.state.f.length === 1, 'höchstens 20 Dateien');
+const raw3 = JSON.stringify((await db.query('select * from rooms')).rows) + JSON.stringify((await db.query('select * from room_phrases')).rows);
+ok(!raw3.includes('Milch') && !raw3.includes(r1.phrase.split(' ')[1]) && !raw3.includes(r1.tok), 'Server kennt weder Text noch Satz noch Zugang');
+rd = await fetch(BASE + '/v1/room/' + r1.id, { headers: { Authorization: 'Bearer ' + 'A'.repeat(43) } });
+ok(rd.status === 404, 'ohne Schlüssel kein Zugriff');
+// Änderung durch eine andere Serverinstanz: nur die Datenbank weiß davon
+await db.query('update rooms set rev = rev + 1 where id = $1', [r1.id]);
+const vor = r1.rev; ok(await bis(() => r1.rev === vor + 1 && r2.rev === vor + 1), 'Änderungen anderer Instanzen kommen an');
+r2.sleep(); r1.setText('neu'); await r1.flush(); await sleep(100);
+ok(r2.state.d !== 'neu' && (r2.wake(), await bis(() => r2.state.d === 'neu')), 'nach dem Aufwachen sofort aktuell');
+await r1.wipe();
+ok(await bis(() => weg === 1) && s3.objects.size === 0 && (await db.query('select count(*)::int as n from rooms')).rows[0].n === 0, 'alles löschen gilt für alle');
+const r3 = new L.Room({ lang: 'de' }), r4 = new L.Room({ lang: 'de' }); r4.setText('bleibt'); await r3.ready; await r4.ready; await r4.flush(); r3.stop(); r4.stop();
+await db.query("update rooms set touched_at = now() - interval '13 hours'"); await sleep(1100);
+await fetch(BASE + '/v1/sweep', { method: 'POST' });
+ok((await db.query('select id from rooms')).rows.map((x) => x.id).join() === r4.id, 'leere Sitzungen verschwinden nach 12 h, benutzte bleiben');
+await db.query("update rooms set touched_at = now() - interval '8 days'");
+await fetch(BASE + '/v1/sweep', { method: 'POST' });
+ok((await db.query('select id from rooms')).rows.length === 0, 'nach 7 Tagen ohne Nutzung weg');
+
 let pl = false;
 for (let i = 0; i < 25; i++) { const x = await fetch(BASE + '/v1/phrase', { method: 'POST', body: JSON.stringify({ l: 'A'.repeat(43) }) }); if (x.status === 429) { pl = true; break; } }
 ok(pl, 'Raten wird gebremst');

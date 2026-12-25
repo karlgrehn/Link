@@ -1,6 +1,7 @@
 // Teilen Relay: speichert nur verschlüsselte Blobs pro Kanal und streamt sie per SSE.
 // Der Server kennt weder Schlüssel noch Klartext. Kanal = SHA-256(Zugangstoken).
 import { createHash, createPublicKey, verify as cverify, randomBytes } from 'node:crypto';
+import { createRooms } from './rooms.mjs';
 
 const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
 const BLOB_RE = /^[A-Za-z0-9_-]+$/;
@@ -53,7 +54,7 @@ async function jwtSub(req) {
     : false;
   return ok ? String(pay.sub) : null;
 }
-const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization' };
+const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Max-Age': '86400' };
 function jsonCors(obj, status = 200) {
   const r = json(obj, status);
   for (const [k, v] of Object.entries(CORS)) r.headers.set(k, v);
@@ -82,13 +83,14 @@ function channelOf(req) {
   return createHash('sha256').update(m[1]).digest('hex');
 }
 
-export function createApp(db, { html, pollMs = POLL_MS, store = null }) {
+export function createApp(db, { html, pollMs = POLL_MS, roomPollMs, store = null }) {
   const clients = new Set();
   const rate = new Map();
   let pollTimer = null;
   let pingTimer = null;
   let polling = false;
   let swept = 0;
+  const rooms = createRooms({ db, store, reply: jsonCors, cors: CORS, hit, hitIp, ipsOf, reserve, admit, maxBytes: MAX_DROP_BYTES, activePollMs: roomPollMs, idlePollMs: pollMs, pingMs: PING_MS });
 
   function push(c, chunk) {
     try {
@@ -166,12 +168,29 @@ export function createApp(db, { html, pollMs = POLL_MS, store = null }) {
       try { await removeDrop(r.id, Number(r.n)); } catch (e) { console.error('[sweep]', e && e.message); }
     }
     await db.query(`delete from messages where created_at < now() - interval '${KEEP_HOURS} hours'`);
-    return rows.length;
+    return rows.length + await rooms.sweep();
   }
 
   async function removeDrop(id, n) {
     for (let i = 0; i < n; i++) if (store) await store.remove(`${id}/${i}`);
     await db.query('delete from drops where id = $1', [id]);
+  }
+
+  // Prüft, ob noch Platz ist und der Absender ihn nicht allein belegt. Gibt sonst die Absage zurück.
+  async function reserve(bytes, ip) {
+    const total = async () => Number((await db.query('select coalesce(sum(bytes), 0)::text as t from drops')).rows[0].t) + await rooms.bytes();
+    if (await total() + bytes > MAX_TOTAL_BYTES) {
+      await sweep();
+      if (await total() + bytes > MAX_TOTAL_BYTES) return jsonCors({ error: 'full' }, 507);
+    }
+    return hitIp('b', ip, DROP_BYTES_PER_IP, bytes, KEEP_HOURS * 3_600_000) ? null : jsonCors({ error: 'rate' }, 429);
+  }
+
+  // Offene Live-Verbindungen insgesamt und je Absender begrenzen (Kanäle und Sitzungen zusammen).
+  function admit(ip) {
+    const all = [...clients, ...rooms.clients()];
+    const same = all.filter((c) => c.ip.hop === ip.hop);
+    return all.length < MAX_CLIENTS && same.length < MAX_CLIENTS_PER_IP * HOP_FACTOR && same.filter((c) => c.ip.first === ip.first).length < MAX_CLIENTS_PER_IP;
   }
 
   async function createDrop(req, ip) {
@@ -185,14 +204,8 @@ export function createApp(db, { html, pollMs = POLL_MS, store = null }) {
     const bytes = sizes.reduce((x, n) => x + n, 0);
     if (bytes > MAX_DROP_BYTES) return jsonCors({ error: 'too_big' }, 413);
     if (bytes && !store) return jsonCors({ error: 'no_store' }, 503);
-    if (bytes) {
-      const total = async () => Number((await db.query('select coalesce(sum(bytes), 0)::text as t from drops')).rows[0].t);
-      if (await total() + bytes > MAX_TOTAL_BYTES) {
-        await sweep();
-        if (await total() + bytes > MAX_TOTAL_BYTES) return jsonCors({ error: 'full' }, 507);
-      }
-      if (!hitIp('b', ip, DROP_BYTES_PER_IP, bytes, KEEP_HOURS * 3_600_000)) return jsonCors({ error: 'rate' }, 429);
-    }
+    const no = bytes && await reserve(bytes, ip);
+    if (no) return no;
     const id = randomBytes(12).toString('base64url');
     const del = randomBytes(18).toString('base64url');
     await db.query('insert into drops (id, blob, sizes, bytes, del) values ($1, $2, $3::bigint[], $4, $5)',
@@ -237,7 +250,7 @@ export function createApp(db, { html, pollMs = POLL_MS, store = null }) {
     try { body = await req.json(); } catch { return jsonCors({ error: 'json' }, 400); }
     if (!body || !LOOKUP_RE.test(body.l)) return jsonCors({ error: 'l' }, 400);
     const r = await db.query(`select p.drop_id, p.wrapped from phrases p join drops d on d.id = p.drop_id where p.lookup = $1 and d.created_at > now() - interval '${KEEP_HOURS} hours'`, [body.l]);
-    if (!r.rows.length) return jsonCors({ error: 'gone' }, 404);
+    if (!r.rows.length) { const x = await rooms.phrase(body.l); return x ? jsonCors(x) : jsonCors({ error: 'gone' }, 404); }
     return jsonCors({ id: r.rows[0].drop_id, w: r.rows[0].wrapped });
   }
 
@@ -291,15 +304,11 @@ export function createApp(db, { html, pollMs = POLL_MS, store = null }) {
   }
 
   async function handleStream(req, channel, url) {
-    if (clients.size >= MAX_CLIENTS) return json({ error: 'busy' }, 503);
     if ([...clients].filter((c) => c.channel === channel).length >= MAX_CLIENTS_PER_CHANNEL) {
       return json({ error: 'too_many_devices' }, 429);
     }
     const ip = ipsOf(req);
-    const same = [...clients].filter((c) => c.ip.hop === ip.hop);
-    if (same.length >= MAX_CLIENTS_PER_IP * HOP_FACTOR || same.filter((c) => c.ip.first === ip.first).length >= MAX_CLIENTS_PER_IP) {
-      return json({ error: 'busy' }, 503);
-    }
+    if (!admit(ip)) return json({ error: 'busy' }, 503);
     const since = url.searchParams.get('since');
     let cursor;
     if (since === null || since === 'latest') {
@@ -360,6 +369,7 @@ export function createApp(db, { html, pollMs = POLL_MS, store = null }) {
         }
         if (url.pathname === '/v1/key' && req.method === 'POST') return await handleKey(req);
         if (url.pathname === '/v1/drop' || url.pathname.startsWith('/v1/drop/')) return await handleDrop(req, url);
+        if (url.pathname === '/v1/room' || url.pathname.startsWith('/v1/room/')) return await rooms.fetch(req, url);
         if (url.pathname === '/v1/phrase') return await handlePhrase(req);
         // Zeitplan (alle paar Stunden): löscht nur, was ohnehin abgelaufen ist. Darf deshalb jeder auslösen.
         if (url.pathname === '/v1/sweep' && req.method === 'POST') return hit('sweep', 6) ? json({ ok: true, n: await sweep() }) : json({ error: 'rate' }, 429);
