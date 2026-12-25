@@ -1,5 +1,6 @@
 """Bedient die App im Emulator (adb), prüft den Weg Handy <-> Web live und legt Bilder in bilder/ ab."""
-import os, re, subprocess, sys, time, xml.etree.ElementTree as ET
+import functools, os, re, subprocess, sys, time, xml.etree.ElementTree as ET
+print = functools.partial(print, flush=True)
 APP = 'vici.studio.link'
 os.makedirs('bilder', exist_ok=True)
 
@@ -53,7 +54,10 @@ tap('Ohne Konto nutzen'); find('Dateien wählen'); find('Bis jetzt ist nur diese
 phrase = satz(); oben(); print('Satz sofort da:', phrase); assert re.search('[A-ZÄÖÜ]', phrase), 'nicht deutsch'
 # Das Web kommt dazu, bevor etwas eingegeben ist, und tippt live mit
 web = subprocess.Popen(['node', 'tools/live.mjs', 'live', phrase], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
-def webline(): return web.stdout.readline().strip()
+def webline():
+    x = web.stdout.readline().strip()
+    if x not in ('da', 'ok'): shot('fehler'); print('Web meldet:', x, '| Handy zeigt:', [label(n) for n in nodes() if label(n)][:9])
+    return x
 def webdo(x): web.stdin.write(x + '\n'); web.stdin.flush()
 assert webline() == 'da'
 find('2 Geräte verbunden', exact=False)

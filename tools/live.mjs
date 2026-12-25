@@ -8,8 +8,9 @@ import '../server/test/xhr.mjs';
 import '../web/link/words.js';
 import '../web/link/core.js';
 const [, , cmd, arg] = process.argv, L = globalThis.Linked;
+let room;
 const file = () => new File([new Uint8Array(1500000).map((_, i) => i * 31)], 'Test-Datei.bin');
-const until = async (f) => { for (let i = 0; !f(); i++) { if (i > 600) { console.log('zu lange gewartet'); process.exit(1); } await new Promise((r) => setTimeout(r, 50)); } };
+const until = async (f) => { for (let i = 0; !f(); i++) { if (i > 600) { console.log('zu lange gewartet:', JSON.stringify(room?.state?.d), room?.rev, room?.people, room?.problem); process.exit(1); } await new Promise((r) => setTimeout(r, 50)); } };
 if (cmd === 'send') { console.log((await L.send({ text: arg, files: [file()], origin: 'https://vici-studios.vercel.app' })).url); process.exit(); }
 if (cmd === 'selbsttest') {
   // Ein Gerät legt an, ein zweites kommt mit dem Satz dazu und ändert, danach ist alles gelöscht.
@@ -27,7 +28,7 @@ if (cmd === 'selbsttest') {
   }
   process.exit();
 }
-const room = new L.Room({ key: cmd === 'live' ? (await L.redeem(L.readPhrase(arg).phrase)).raw : null, lang: 'de' });
+room = new L.Room({ key: cmd === 'live' ? (await L.redeem(L.readPhrase(arg).phrase)).raw : null, lang: 'de' });
 if (cmd === 'neu') { room.setText(arg); await room.ready; await room.flush(); }
 await until(() => room.online && room.loaded);
 console.log(cmd === 'live' ? 'da' : room.phrase);
