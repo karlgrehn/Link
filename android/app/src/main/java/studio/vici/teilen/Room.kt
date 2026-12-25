@@ -86,7 +86,7 @@ class Room(key: ByteArray?, private var lang: String, start: State? = null, priv
                 null -> { base = State(p = p); rev = 1; begin() }
                 "exists" -> begin() // die Antwort ging verloren, angelegt ist sie
                 "taken" -> { state = state.with(p = state.p + (l to Drop.makePhrase(l))); changed(); create(tries) }
-                else -> { changed(code(e)); main.postDelayed({ if (!stopped) create(tries + 1) }, minOf(30_000L, 1000L shl minOf(tries, 5))) }
+                else -> { changed(code(e)); main.postDelayed({ if (!stopped) create(tries + 1) }, minOf(8_000L, 1000L shl minOf(tries, 5))) }
             }
         }
     }
@@ -122,7 +122,7 @@ class Room(key: ByteArray?, private var lang: String, start: State? = null, priv
                 }
             } catch (e: Exception) { } finally { link?.disconnect() }
             main.post { if (!stopped) { online = false; changed() } }
-            if (!asleep) Thread.sleep(minOf(20_000L, 500L shl minOf(fails++, 6)))
+            if (!asleep) Thread.sleep(minOf(8_000L, 500L shl minOf(fails++, 6)))
         }
     }
     /** Verbindung schließen, solange niemand hinsieht, und danach sofort den neuen Stand holen. */

@@ -299,7 +299,7 @@
           if (e.code === 'exists') { this.fresh = false; break; } // die Antwort ging verloren, angelegt ist sie
           if (e.code === 'taken') { this.state.p[lang] = makePhrase(lang); this.#changed(); continue; }
           this.#changed(e.code);
-          await wait(Math.min(30_000, 1000 * 2 ** tries));
+          await wait(Math.min(8_000, 1000 * 2 ** tries));
         }
       }
       if (this.stopped) return;
@@ -336,7 +336,7 @@
         if (this.stopped) return;
         this.online = false; this.#changed();
         if (this.asleep) await this.asleep;
-        else await wait(Math.min(20_000, 500 * 2 ** fails++));
+        else await wait(Math.min(8_000, 500 * 2 ** fails++));
       }
     }
     /** Verbindung schließen, solange niemand hinsieht, und danach sofort den neuen Stand holen. */

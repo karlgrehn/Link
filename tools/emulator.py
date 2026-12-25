@@ -23,7 +23,7 @@ def find(t, wait=30, exact=True, button=False):
         for n in ns:
             if ((label(n) == t) if exact else re.search(t, label(n))) and (not button or n.get('clickable') == 'true'): return n
         time.sleep(1)
-    shot('fehler'); print([label(n) for n in nodes() if label(n)])
+    shot('fehler'); print([label(n) for n in nodes() if label(n)]); print('Netz:', netz())
     print(sh('logcat -d -s AndroidRuntime:E | tail -40')); sys.exit('nicht gefunden: ' + t)
 def tap(t, **k): press(find(t, **k))
 def press(n):
@@ -48,6 +48,14 @@ def unten(t, **k):  # nach unten blättern, bis der Text zu sehen ist
             if label(n) == t and int(re.findall(r'\d+', n.get('bounds'))[1]) < 2150: return n
         sh('input swipe 540 1500 540 700 300'); time.sleep(1)
     return find(t, **k)
+NETZ = 'for i in 1 2 3; do nc -z -w 4 vici-studios.vercel.app 443 && echo an || echo aus; done; dumpsys connectivity | grep -m1 "Active default"; ip route | head -3'
+def netz(): return ' '.join(sh(NETZ).split())
+# Das nachgebildete WLAN des Emulators bricht auf den GitHub-Rechnern ab, das Mobilfunknetz hält.
+sh('svc data enable'); sh('svc wifi disable')
+for _ in range(20):
+    if 'an an an' in netz(): break
+    time.sleep(2)
+print('Netz:', netz())
 adb('root', check=False); time.sleep(3); sh('cmd alarm set-timezone Europe/Berlin'); sh('service call alarm 3 s16 Europe/Berlin'); time.sleep(2); print('Zeitzone:', sh('getprop persist.sys.timezone').strip())
 start(); find('Ohne Konto nutzen'); shot('1-start')
 tap('Ohne Konto nutzen'); find('Dateien wählen'); find('Bis jetzt ist nur dieses Gerät verbunden.'); shot('2-sitzung')
@@ -56,7 +64,7 @@ phrase = satz(); oben(); print('Satz sofort da:', phrase); assert re.search('[A-
 web = subprocess.Popen(['node', 'tools/live.mjs', 'live', phrase], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
 def webline():
     x = web.stdout.readline().strip()
-    if x not in ('da', 'ok'): shot('fehler'); print('Web meldet:', x, '| Handy zeigt:', [label(n) for n in nodes() if label(n)][:9])
+    if x not in ('da', 'ok'): shot('fehler'); print('Web meldet:', x, '| Handy zeigt:', [label(n) for n in nodes() if label(n)][:9], 'Netz:', netz())
     return x
 def webdo(x): web.stdin.write(x + '\n'); web.stdin.flush()
 assert webline() == 'da'
