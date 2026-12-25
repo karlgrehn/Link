@@ -40,3 +40,4 @@ for await (const line of createInterface({ input: process.stdin })) {
   if (what === 'loeschen') { await room.wipe(); console.log('ok'); }
   if (what === 'ende') { await room.flush(); process.exit(); }
 }
+process.exit(); // sonst hält die offene Verbindung den Prozess am Leben

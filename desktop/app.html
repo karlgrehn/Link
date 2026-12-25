@@ -488,6 +488,7 @@ async function loop(id) {
   }
 }
 window.addEventListener('online', () => ac && ac.abort());
+for (const e of ['focus', 'pointerdown']) window.addEventListener(e, () => room && room.poke());
 
 async function start(keyBytes) {
   session = { keyBytes, ...(await deriveKeys(keyBytes)) };

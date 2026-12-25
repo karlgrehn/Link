@@ -54,3 +54,11 @@ create table if not exists room_phrases (
   wrapped text not null
 );
 create index if not exists room_phrases_room on room_phrases (room_id);
+-- Wie viele Geräte einer Sitzung an welcher Server-Instanz hängen. Verfällt von selbst, wenn eine Instanz verschwindet.
+create table if not exists room_here (
+  room_id text not null references rooms (id) on delete cascade,
+  inst text not null,
+  n int not null,
+  until timestamptz not null,
+  primary key (room_id, inst)
+);

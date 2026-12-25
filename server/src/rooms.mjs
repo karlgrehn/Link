@@ -1,6 +1,6 @@
 // Gemeinsame Sitzungen: alle mit demselben Schlüssel sehen und ändern denselben verschlüsselten Stand, live per SSE.
 // Der Server kennt weder Inhalt noch Dateinamen noch Merksatz.
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 const ID_RE = /^[A-Za-z0-9_-]{16}$/;
 const FID_RE = /^[A-Za-z0-9_-]{12}$/;
@@ -13,14 +13,16 @@ const MAX_CLIENTS_PER_ROOM = 20;
 const UNUSED_HOURS = 12;                 // nie etwas hineingelegt
 export const ROOM_DAYS = 7;              // ab dem letzten Gebrauch
 const ACTIVE_MS = 3 * 60_000;            // so lange nach der letzten Änderung wird die Datenbank eng abgefragt
+const CALM_MS = 2 * 3_600_000;           // so lange danach noch alle paar Sekunden, dann selten: Vergessene Seiten sollen sie nicht wach halten
 const TOUCH_MS = 3_600_000;
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 const DEAD = `(touched_at < now() - interval '${ROOM_DAYS} days' or (rev = 1 and touched_at < now() - interval '${UNUSED_HOURS} hours'))`;
 
-export function createRooms({ db, store, reply, cors, hit, hitIp, ipsOf, reserve, admit, maxBytes, activePollMs = 3000, idlePollMs, pingMs = 20_000 }) {
-  const rooms = new Map(); // id -> { clients:Set, rev, active }
+export function createRooms({ db, store, reply, cors, hit, hitIp, ipsOf, reserve, admit, maxBytes, activePollMs = 1000, idlePollMs, pingMs = 20_000 }) {
+  const rooms = new Map(); // id -> { id, clients:Set, rev, active, next, others, n, until }
   const enc = new TextEncoder();
-  let timer = null, ping = null, lastPoll = 0, polling = false;
+  const inst = randomUUID();
+  let timer = null, ping = null, polling = false;
 
   const validPhrase = (l, w) => typeof l === 'string' && KEY_RE.test(l) && typeof w === 'string' && w.length >= 20 && w.length <= 200 && BLOB_RE.test(w);
   const validState = (b) => typeof b === 'string' && b.length >= 20 && b.length <= MAX_STATE && BLOB_RE.test(b);
@@ -33,14 +35,18 @@ export function createRooms({ db, store, reply, cors, hit, hitIp, ipsOf, reserve
   function tell(room, name, data) { for (const c of [...room.clients]) push(room, c, event(name, data)); }
   function leave(room, c) {
     if (!room.clients.delete(c)) return;
-    if (room.clients.size) tell(room, 'here', { n: room.clients.size });
-    else if (rooms.get(room.id) === room) rooms.delete(room.id);
+    if (room.clients.size) { here(room); room.next = 0; }
+    else if (rooms.get(room.id) === room) {
+      rooms.delete(room.id);
+      db.query('delete from room_here where room_id = $1 and inst = $2', [room.id, inst]).catch((e) => console.error('[rooms]', e && e.message));
+    }
     if (!rooms.size) { clearInterval(timer); clearInterval(ping); timer = ping = null; }
   }
+  const here = (room) => tell(room, 'here', { n: room.clients.size + room.others });
   function changed(id, rev, b) {
     const room = rooms.get(id);
     if (!room || rev <= room.rev) return;
-    room.rev = rev; room.active = Date.now();
+    room.rev = rev; room.active = Date.now(); room.next = 0;
     tell(room, 'state', { rev, b });
   }
   function gone(id) {
@@ -51,21 +57,36 @@ export function createRooms({ db, store, reply, cors, hit, hitIp, ipsOf, reserve
     rooms.delete(id);
   }
 
-  // Läuft der Server in mehreren Instanzen, erfährt eine von Änderungen der anderen nur über die Datenbank.
-  // Eng nur, solange in einer Sitzung etwas passiert. Sonst selten, damit die Datenbank einschlafen kann.
+  // Der Server läuft in mehreren Instanzen. Von Änderungen und Geräten der anderen erfährt eine nur über die Datenbank.
+  const pause = (r, now) => (now - r.active < ACTIVE_MS ? activePollMs : now - r.active < CALM_MS ? activePollMs * 2.5 : idlePollMs);
   async function poll() {
     const now = Date.now();
-    const list = [...rooms.values()].filter((r) => now - r.active < ACTIVE_MS || now - lastPoll > idlePollMs);
+    const list = [...rooms.values()].filter((r) => now >= r.next);
     if (polling || !list.length) return;
-    polling = true; lastPoll = now;
+    polling = true;
+    for (const r of list) r.next = now + pause(r, now);
     try {
-      const { rows } = await db.query('select id, rev from rooms where id = any($1::text[])', [list.map((r) => r.id)]);
-      const revs = new Map(rows.map((r) => [r.id, Number(r.rev)]));
+      // Eigene Geräte melden, aber nur, wenn sich die Zahl geändert hat oder die Meldung bald verfällt.
       for (const r of list) {
-        if (!revs.has(r.id)) { gone(r.id); continue; }
-        if (revs.get(r.id) <= r.rev) continue;
-        const x = (await db.query('select blob, rev from rooms where id = $1', [r.id])).rows[0];
-        if (x) changed(r.id, Number(x.rev), x.blob);
+        const n = r.clients.size, wait = pause(r, now);
+        if (!n || (n === r.n && r.until - now > wait + 20_000)) continue;
+        const ttl = Math.max(60_000, wait * 2 + 30_000);
+        await db.query(`insert into room_here (room_id, inst, n, until) select id, $2, $3, now() + $4 * interval '1 millisecond' from rooms where id = $1
+          on conflict (room_id, inst) do update set n = excluded.n, until = excluded.until`, [r.id, inst, n, ttl]);
+        r.n = n; r.until = now + ttl;
+        if (rooms.get(r.id) !== r) await db.query('delete from room_here where room_id = $1 and inst = $2', [r.id, inst]);
+      }
+      const { rows } = await db.query(`select id, rev, (select coalesce(sum(n), 0)::int from room_here h where h.room_id = rooms.id and h.inst <> $2 and h.until > now()) as others
+        from rooms where id = any($1::text[])`, [list.map((r) => r.id), inst]);
+      const found = new Map(rows.map((r) => [r.id, r]));
+      for (const r of list) {
+        const x = found.get(r.id);
+        if (rooms.get(r.id) !== r) continue;
+        if (!x) { gone(r.id); continue; }
+        if (Number(x.others) !== r.others) { r.others = Number(x.others); r.active = Date.now(); here(r); }
+        if (Number(x.rev) <= r.rev) continue;
+        const y = (await db.query('select blob, rev from rooms where id = $1', [r.id])).rows[0];
+        if (y) changed(r.id, Number(y.rev), y.blob);
       }
     } catch (e) { console.error('[rooms]', e && e.message); } finally { polling = false; }
   }
@@ -148,14 +169,15 @@ export function createRooms({ db, store, reply, cors, hit, hitIp, ipsOf, reserve
     const s = new ReadableStream({
       start(controller) {
         room = rooms.get(id);
-        if (!room) rooms.set(id, (room = { id, clients: new Set(), rev: now.rev, active: 0 }));
-        room.active = Date.now();
+        if (!room) rooms.set(id, (room = { id, clients: new Set(), rev: now.rev, active: 0, next: 0, others: 0, n: 0, until: 0 }));
+        room.active = Date.now(); room.next = 0;
         client = { controller, ip };
         // Zwischen Lesen und Anmelden kann sich der Stand geändert haben. Dann holt ihn der nächste Abgleich.
         room.rev = Math.min(room.rev, now.rev);
         room.clients.add(client);
         push(room, client, event('state', { rev: now.rev, b: now.b }));
-        tell(room, 'here', { n: room.clients.size });
+        here(room);
+        poll();
         timer ??= setInterval(poll, activePollMs); timer.unref?.();
         ping ??= setInterval(() => { for (const r of rooms.values()) for (const c of [...r.clients]) push(r, c, ': ping\n\n'); }, pingMs); ping.unref?.();
       },

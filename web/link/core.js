@@ -273,7 +273,7 @@
       this.lang = lang; this.onChange = onChange; this.onGone = onGone;
       this.state = { d: '', f: [], p: this.fresh ? { [lang]: makePhrase(lang) } : { ...phrases } };
       this.base = { d: '', f: [], p: {} };
-      this.rev = 0; this.people = 1; this.online = false; this.loaded = this.fresh; this.problem = null;
+      this.rev = 0; this.heard = Date.now(); this.people = 1; this.online = false; this.loaded = this.fresh; this.problem = null;
       this.uploads = []; this.dirty = false; this.stopped = false;
       this.ready = this.#start();
     }
@@ -342,7 +342,11 @@
     /** Verbindung schließen, solange niemand hinsieht, und danach sofort den neuen Stand holen. */
     sleep() { if (!this.asleep) { this.asleep = new Promise((ok) => { this.wake = () => { this.asleep = null; ok(); }; }); this.link?.abort(); } }
 
+    /** Nach Stunden ohne Änderung fragt der Server nur noch selten nach. Greift hier jemand zu, neu verbinden. */
+    poke() { if (Date.now() - this.heard > 6_000_000) { this.heard = Date.now(); this.link?.abort(); } }
+
     async #event(name, x) {
+      this.heard = Date.now();
       if (name === 'here') { this.people = x.n; this.online = true; this.#changed(); }
       else if (name === 'gone') this.#gone();
       else if (name === 'state') { if (this.saving) await this.saving; await this.#take(x.rev, x.b); }

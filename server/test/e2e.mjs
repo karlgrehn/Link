@@ -12,7 +12,7 @@ await db.exec(readFileSync(new URL('../schema.sql', import.meta.url), 'utf8'));
 const s3 = await fakeS3();
 const store = createStore({ endpoint: s3.url, region: 'eu-central-1', accessKeyId: 'k', secretAccessKey: 's', bucket: 'drops' });
 const app = createApp(db, { html: '<html>x</html>', pollMs: 400, roomPollMs: 200, store });
-const app2 = createApp(db, { html: 'x', pollMs: 400 }); // zweites Isolate, gleiche DB
+const app2 = createApp(db, { html: 'x', pollMs: 400, roomPollMs: 200 }); // zweites Isolate, gleiche DB
 
 const server = http.createServer(async (req, res) => {
   const ac = new AbortController();
@@ -211,6 +211,12 @@ ok(rd.status === 404, 'ohne Schlüssel kein Zugriff');
 // Änderung durch eine andere Serverinstanz: nur die Datenbank weiß davon
 await db.query('update rooms set rev = rev + 1 where id = $1', [r1.id]);
 const vor = r1.rev; ok(await bis(() => r1.rev === vor + 1 && r2.rev === vor + 1), 'Änderungen anderer Instanzen kommen an');
+const ac2 = new AbortController(), fern = { txt: '' };
+const st2 = (await app2.fetch(new Request(BASE + '/v1/room/' + r1.id + '/stream', { headers: { Authorization: 'Bearer ' + r1.tok }, signal: ac2.signal }))).body.getReader();
+(async () => { const d = new TextDecoder(); for (;;) { const { value, done } = await st2.read(); if (done) return; fern.txt += d.decode(value); } })().catch(() => {});
+ok(await bis(() => r1.people === 3 && r2.people === 3 && fern.txt.includes('"n":3')), 'Geräte an anderen Instanzen zählen mit');
+r1.setText('über Instanzen'); await r1.flush(); ok(await bis(() => fern.txt.includes('"rev":' + r1.rev + ',')), 'Änderung erreicht die andere Instanz');
+await st2.cancel(); ok(await bis(() => r1.people === 2) && (await db.query('select count(*)::int as n from room_here')).rows[0].n === 1, 'Gehen zählt auch');
 r2.sleep(); r1.setText('neu'); await r1.flush(); await sleep(100);
 ok(r2.state.d !== 'neu' && (r2.wake(), await bis(() => r2.state.d === 'neu')), 'nach dem Aufwachen sofort aktuell');
 await r1.wipe();

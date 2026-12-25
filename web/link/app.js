@@ -157,6 +157,7 @@
   addEventListener('drop', (e) => { if (canDrop(e)) { e.preventDefault(); depth = 0; $('drop').classList.remove('over'); room.addFiles(e.dataTransfer.files); } });
   addEventListener('paste', (e) => { if (!$('start').hidden && e.clipboardData.files.length) { e.preventDefault(); room.addFiles(e.clipboardData.files); } });
   addEventListener('beforeunload', (e) => { if (room?.pending && room.used) { room.flush(); e.preventDefault(); } });
+  for (const e of ['focus', 'pointerdown']) addEventListener(e, () => room?.poke());
   let nap = 0;
   document.addEventListener('visibilitychange', () => {
     clearTimeout(nap);
