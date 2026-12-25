@@ -18,7 +18,14 @@ if (cmd === 'selbsttest') {
   b.setText('Probe zurück'); await until(() => a.state.d === 'Probe zurück');
   await a.addFiles([file()]); await until(() => b.state.f.length === 1);
   if ((await b.download(b.state.f[0])).size !== 1500000) throw new Error('Datei unvollständig');
-  await a.wipe(); console.log('echter Server ok:', a.phrase); process.exit();
+  await a.wipe(); console.log('echter Server ok:', a.phrase);
+  // Kontosprache: ohne Anmeldung abgelehnt, aber erreichbar (404 hieße, die Schnittstelle kennt sie nicht)
+  for (const fn of ['me', 'sprache', 'set_sprache']) {
+    const r = await fetch('https://vici-studios.vercel.app/rest/rpc/' + fn, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: fn === 'set_sprache' ? '{"p_sprache":null}' : '{}' });
+    console.log(fn, r.status, (await r.text()).slice(0, 160));
+    if (r.ok || r.status === 404 || r.status >= 500) throw new Error('Konto-Schnittstelle: ' + fn);
+  }
+  process.exit();
 }
 const room = new L.Room({ key: cmd === 'live' ? (await L.redeem(L.readPhrase(arg).phrase)).raw : null, lang: 'de' });
 if (cmd === 'neu') { room.setText(arg); await room.ready; await room.flush(); }
