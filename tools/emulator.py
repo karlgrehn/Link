@@ -98,7 +98,7 @@ w = other.stdout.readline().strip(); print('Satz vom Web:', w)
 fold = w.lower().translate(str.maketrans({'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss'}))
 press(unten('Hier die sieben Wörter')); sh("input text '%s'" % fold.replace(' ', '%s')); sh('input keyevent 4'); time.sleep(1)
 unten('Alle Wörter passen.'); shot('7-woerter'); press(unten('Verbinden')); find('Vom Web ans Handy'); print('Handy tritt bei')
-press(unten('Zur vorigen Sitzung')); oben(); find('Neu Web: Hallo vom Handy')
+press(unten('Zur vorigen Sitzung')); find('Neu Web: Hallo vom Handy')
 other.stdin.write('ende\n'); other.stdin.flush(); other.wait(10)
 # Alte Links einzelner Sendungen
 url = node('send', 'Alter Link'); press(unten('Hier die sieben Wörter')); sh("input text '%s'" % url); sh('input keyevent 4'); time.sleep(1)

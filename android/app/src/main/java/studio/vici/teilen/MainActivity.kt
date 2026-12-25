@@ -332,7 +332,7 @@ class MainActivity : Activity() {
         val err = Ui.text(this, "", 14, muted = true)
         low.add(err, 8)
         onChange(phrase) { err.text = if (Drop.parseUrl(it) != null) "" else Drop.phraseHint(it) }
-        fun joined() { phrase.setText(""); err.text = ""; root.scrollTo(0, 0) }
+        fun joined() { phrase.setText(""); err.text = "" }
         low.add(Ui.flow(this,
             Ui.pill(this, "Verbinden", p.text, p.bg) {
                 val t = phrase.text.toString()
@@ -358,11 +358,11 @@ class MainActivity : Activity() {
         }
         line(low, p.line, 24)
         val back = Ui.action(this, 0, "Zur vorigen Sitzung", p.text) { Rooms.back(this) }
-        low.add(Ui.flow(this, Ui.action(this, 0, "Neue Sitzung", p.text) { Rooms.fresh(this); root.scrollTo(0, 0) }, back,
+        low.add(Ui.flow(this, Ui.action(this, 0, "Neue Sitzung", p.text) { Rooms.fresh(this) }, back,
             Ui.action(this, R.drawable.ic_delete, "Alles löschen", p.text) {
                 android.app.AlertDialog.Builder(this).setTitle("Für alle Geräte löschen?").setMessage("Text, Dateien, Satz und Link sind danach überall weg.")
                     .setNegativeButton("Abbrechen", null).setPositiveButton("Löschen") { _, _ ->
-                        Rooms.get(this).wipe { e -> if (e == null) { Rooms.fresh(this, "Alles gelöscht. Hier ist eine neue Sitzung."); root.scrollTo(0, 0) } else info.text = Drop.explain(e) }
+                        Rooms.get(this).wipe { e -> if (e == null) { Rooms.fresh(this, "Alles gelöscht. Hier ist eine neue Sitzung.") } else info.text = Drop.explain(e) }
                     }.show()
             }), 12)
 
@@ -381,6 +381,11 @@ class MainActivity : Activity() {
             }
             if (sentence.text.toString() != r.phrase) sentence.text = r.phrase
             for ((l, v) in langs) v.setTextColor(if (l == Drop.lang(this)) p.accent else p.muted)
+            if (drawn != null && drawn !== r) {
+                // Andere Sitzung: oben zeigen, was darin steht. Mit Fokus im Wörterfeld bliebe die Seite unten stehen.
+                currentFocus?.let { f -> getSystemService(android.view.inputmethod.InputMethodManager::class.java).hideSoftInputFromWindow(f.windowToken, 0); f.clearFocus() }
+                root.post { root.scrollTo(0, 0) }
+            }
             if (drawn !== r) { drawn = r; rows = ""; qr.removeAllViews(); qr.addView(Ui.qr(this, r.url, 176)) }
             paste.visibility = if (r.state.d.isEmpty()) View.VISIBLE else View.GONE
             copy.visibility = if (r.state.d.isEmpty()) View.GONE else View.VISIBLE
