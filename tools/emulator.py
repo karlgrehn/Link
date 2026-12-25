@@ -50,11 +50,14 @@ def unten(t, **k):  # nach unten blättern, bis der Text zu sehen ist
     return find(t, **k)
 NETZ = 'for i in 1 2 3; do nc -z -w 4 vici-studios.vercel.app 443 && echo an || echo aus; done; dumpsys connectivity | grep -m1 "Active default"; ip route | head -3'
 def netz(): return ' '.join(sh(NETZ).split())
-# Das nachgebildete WLAN des Emulators bricht auf den GitHub-Rechnern ab, das Mobilfunknetz hält.
-sh('svc data enable'); sh('svc wifi disable')
-for _ in range(20):
-    if 'an an an' in netz(): break
-    time.sleep(2)
+# Direkt nach dem Start hat der Emulator auf den GitHub-Rechnern oft noch kein Netz.
+for i in range(24):
+    n = netz()
+    if 'an an an' in n and 'none' not in n: break
+    if i % 6 == 0: sh('svc wifi enable'); sh('svc data enable')
+    if i % 6 == 5: print('Netz:', n); sh('cmd connectivity airplane-mode enable'); time.sleep(2); sh('cmd connectivity airplane-mode disable')
+    time.sleep(3)
+else: sys.exit('Der Emulator bekommt kein Netz.')
 print('Netz:', netz())
 sh('settings put global hide_error_dialogs 1')  # Fenster fremder Apps würden Eingaben abfangen
 print('Zeitzone:', sh('getprop persist.sys.timezone').strip())
