@@ -1,5 +1,6 @@
 package studio.vici.teilen
 
+import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -8,6 +9,9 @@ import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.SecureRandom
+import java.text.Normalizer
+import java.util.Locale
+import java.util.TimeZone
 import javax.crypto.Cipher
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
@@ -28,21 +32,37 @@ object Drop {
     private val SLOTS = listOf("adj", "noun", "verb", "adj", "noun", "prep", "noun")
     private val rnd = SecureRandom()
 
-    class Fail(val code: String) : IOException(code)
+    class Fail(val code: String, val body: JSONObject = JSONObject()) : IOException(code)
     class Source(val name: String, val size: Long, val mime: String, val open: () -> InputStream)
     class Sent(val id: String, val del: String, val url: String, val phrase: String)
-    class Ref(val id: String, val raw: ByteArray)
+    /** id ist null, wenn der Schlüssel zu einer gemeinsamen Sitzung gehört ([Room]), sonst ist es eine einzelne Sendung. */
+    class Ref(val id: String?, val raw: ByteArray)
     class Remote(val name: String, val size: Long, val mime: String, val url: String, val index: Int, val raw: ByteArray)
     class Content(val text: String, val files: List<Remote>, val until: Long)
 
-    // ---------- Merksatz ----------
-    @Volatile private var words: Map<String, List<String>> = emptyMap()
-    fun loadWords(open: () -> InputStream) {
+    // ---------- Merksatz, auf Deutsch oder Englisch ----------
+    val LANGS = listOf("de", "en")
+    @Volatile private var words: Map<String, Map<String, List<String>>> = emptyMap()
+    fun loadWords(c: Context) {
         if (words.isNotEmpty()) return
-        words = open().bufferedReader().readLines().filter { it.isNotBlank() }.associate { l -> l.split(" ").let { it[0] to it.drop(1) } }
+        words = mapOf("de" to "words-de.txt", "en" to "words.txt").mapValues { (_, f) ->
+            c.assets.open(f).bufferedReader().readLines().filter { it.isNotBlank() }.associate { l -> l.split(" ").let { it[0] to it.drop(1) } }
+        }
     }
 
-    fun makePhrase(): String = SLOTS.joinToString(" ") { k -> words.getValue(k).let { it[rnd.nextInt(it.size)] } }
+    /** Verglichen und verschlüsselt wird die Umschrift: klein, ä als ae. So ist egal, wie jemand tippt. */
+    private fun fold(s: String) = Normalizer.normalize(s, Normalizer.Form.NFC).lowercase(Locale.ROOT).replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("ß", "ss")
+    private fun split(s: String) = fold(s).split(Regex("[^a-z]+")).filter { it.isNotEmpty() }
+
+    fun makePhrase(lang: String): String = SLOTS.joinToString(" ") { k -> words.getValue(lang).getValue(k).let { it[rnd.nextInt(it.size)] } }
+
+    /** Sprache des Satzes: eigene Wahl, sonst Konto, sonst Standort (Zeitzone des Geräts), sonst Gerätesprache. */
+    fun lang(c: Context): String {
+        val p = Store.p(c)
+        for (k in listOf("satz_sprache", "konto_sprache")) p.getString(k, null)?.let { if (it in LANGS) return it }
+        if (Regex("Europe/(Berlin|Busingen|Vienna|Zurich|Vaduz|Luxembourg)").matches(TimeZone.getDefault().id)) return "de"
+        return if (Locale.getDefault().language == "de") "de" else "en"
+    }
 
     /** Höchstens ein Buchstabe falsch, zu viel, zu wenig oder zwei vertauscht. */
     private fun near(a: String, b: String): Boolean {
@@ -54,47 +74,50 @@ object Drop {
         return (m.length <= 1 && n.length <= 1) || (m.length == 2 && n.length == 2 && m[0] == n[1] && m[1] == n[0])
     }
 
+    private fun findWord(lang: String, slot: String, w: String): String? {
+        val list = words.getValue(lang).getValue(slot)
+        return list.firstOrNull { fold(it) == w } ?: list.filter { near(fold(it), w) }.singleOrNull()
+    }
+    /** Ordnet eine Eingabe der Sprache zu, in der mehr Wörter passen. */
+    private fun match(w: List<String>): List<String?> =
+        LANGS.map { l -> w.take(SLOTS.size).mapIndexed { i, x -> findWord(l, SLOTS[i], x) } }.maxByOrNull { f -> f.count { it != null } }!!
+    private fun wrong(i: Int, input: String) =
+        "Wort ${i + 1} stimmt nicht: „${input.split(Regex("[^\\p{L}]+")).filter { it.isNotEmpty() }.getOrElse(i) { "" }}“. Schau noch einmal auf das andere Gerät."
+
     /** (Satz, null) wenn gültig, sonst (null, Erklärung). */
     fun readPhrase(input: String): Pair<String?, String?> {
-        val w = input.lowercase(java.util.Locale.ROOT).split(Regex("[^a-z]+")).filter { it.isNotEmpty() }
+        val w = split(input)
         if (w.size != SLOTS.size) return null to "Es müssen genau ${SLOTS.size} Wörter sein. Bei dir sind es ${w.size}."
-        val out = w.mapIndexed { i, x ->
-            val list = words.getValue(SLOTS[i])
-            if (x in list) x else list.filter { near(it, x) }.singleOrNull()
-                ?: return null to "Wort ${i + 1} stimmt nicht: „$x“. Schau noch einmal auf das andere Gerät."
-        }
-        return out.joinToString(" ") to null
+        val found = match(w)
+        val bad = found.indexOf(null)
+        return if (bad >= 0) null to wrong(bad, input) else found.joinToString(" ") to null
     }
 
     /** Hilfe schon beim Tippen: das erste falsche Wort oder wie viele noch fehlen. */
     fun phraseHint(input: String): String {
-        val t = input.lowercase(java.util.Locale.ROOT)
-        val w = t.split(Regex("[^a-z]+")).filter { it.isNotEmpty() }
+        val w = split(input)
         if (w.isEmpty()) return ""
         if (w.size > SLOTS.size) return "Das sind zu viele Wörter. Es müssen genau ${SLOTS.size} sein."
-        val ended = t.last() !in 'a'..'z'
-        var done = 0
-        w.forEachIndexed { i, x ->
-            val list = words.getValue(SLOTS[i])
-            if (x in list || list.count { near(it, x) } == 1) done++
-            else if (i < w.size - 1 || ended) return "Wort ${i + 1} stimmt nicht: „$x“. Schau noch einmal auf das andere Gerät."
-        }
-        return when (val left = SLOTS.size - done) { 0 -> "Alle Wörter passen. Jetzt auf „Abholen“."; 1 -> "Noch ein Wort."; else -> "Noch $left Wörter." }
+        val found = match(w)
+        val ended = fold(input).last() !in 'a'..'z'
+        val bad = found.indices.firstOrNull { found[it] == null && (it < w.size - 1 || ended) }
+        if (bad != null) return wrong(bad, input)
+        return when (val left = SLOTS.size - found.count { it != null }) { 0 -> "Alle Wörter passen."; 1 -> "Noch ein Wort."; else -> "Noch $left Wörter." }
     }
 
     /** (Fingerabdruck für den Server, Schlüssel zum Einpacken) */
     fun phraseKeys(phrase: String): Pair<String, ByteArray> {
-        val spec = PBEKeySpec(phrase.toCharArray(), "linked-satz-v1".toByteArray(), ROUNDS, 256)
+        val spec = PBEKeySpec(fold(phrase).toCharArray(), "linked-satz-v1".toByteArray(), ROUNDS, 256)
         val base = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
         return Core.b64u(Core.hmac(base, "lookup".toByteArray())) to Core.hmac(base, "wrap".toByteArray())
     }
 
-    private fun seal(key: ByteArray, plain: ByteArray): String {
+    fun seal(key: ByteArray, plain: ByteArray): String {
         val iv = ByteArray(12).also { rnd.nextBytes(it) }
         return Core.b64u(iv + gcm(Cipher.ENCRYPT_MODE, key, iv).doFinal(plain))
     }
 
-    private fun unseal(key: ByteArray, blob: String): ByteArray = try {
+    fun unseal(key: ByteArray, blob: String): ByteArray = try {
         val b = Core.unb64u(blob)
         gcm(Cipher.DECRYPT_MODE, key, b.copyOf(12)).doFinal(b, 12, b.size - 12)
     } catch (e: Exception) { throw Fail("key") }
@@ -105,7 +128,7 @@ object Drop {
     // ---------- Dateien: Stücke zu 1 MiB, die IV nennt Datei, Stück und ob es das letzte ist ----------
     private fun pieces(size: Long): Int = maxOf(1L, (size + CHUNK - 1) / CHUNK).toInt()
     fun sealedSize(size: Long): Long = size + pieces(size).toLong() * TAG
-    private fun fileKey(raw: ByteArray) = Core.hmac(raw, "files".toByteArray())
+    private fun fileKey(raw: ByteArray, label: String) = Core.hmac(raw, label.toByteArray())
     private fun fileIv(file: Int, piece: Int, last: Boolean): ByteArray =
         java.nio.ByteBuffer.allocate(12).putInt(file).putInt(piece).putInt(if (last) 1 else 0).array()
 
@@ -115,8 +138,8 @@ object Drop {
         return n
     }
 
-    fun sealFile(raw: ByteArray, index: Int, size: Long, input: InputStream, out: OutputStream, onBytes: (Long) -> Unit) {
-        val key = fileKey(raw)
+    fun sealFile(raw: ByteArray, index: Int, size: Long, input: InputStream, out: OutputStream, label: String = "files", onBytes: (Long) -> Unit) {
+        val key = fileKey(raw, label)
         val n = pieces(size)
         val buf = ByteArray(CHUNK)
         var done = 0L
@@ -129,8 +152,8 @@ object Drop {
         }
     }
 
-    fun openFile(raw: ByteArray, index: Int, size: Long, input: InputStream, out: OutputStream, onBytes: (Long) -> Unit) {
-        val key = fileKey(raw)
+    fun openFile(raw: ByteArray, index: Int, size: Long, input: InputStream, out: OutputStream, label: String = "files", onBytes: (Long) -> Unit) {
+        val key = fileKey(raw, label)
         val n = pieces(size)
         val buf = ByteArray(CHUNK + TAG)
         var done = 0L
@@ -144,10 +167,10 @@ object Drop {
     }
 
     // ---------- Server ----------
-    private fun call(method: String, path: String, body: JSONObject?, auth: String? = null): JSONObject {
+    fun call(method: String, path: String, body: JSONObject?, auth: String? = null): JSONObject {
         val (code, txt) = try { Api.call(method, path, body?.toString(), auth) } catch (e: IOException) { throw Fail("net") }
         val j = try { JSONObject(txt) } catch (e: Exception) { JSONObject() }
-        if (code !in 200..299) throw Fail(j.optString("error", "server"))
+        if (code !in 200..299) throw Fail(j.optString("error", "server"), j)
         return j
     }
 
@@ -165,7 +188,7 @@ object Drop {
         var phrase: String
         var res: JSONObject
         while (true) {
-            phrase = makePhrase()
+            phrase = makePhrase("en")
             val (lookup, wrap) = phraseKeys(phrase)
             if (stopped()) throw Fail("abort")
             try {
@@ -179,32 +202,38 @@ object Drop {
             var done = 0L
             val put = res.getJSONArray("put")
             files.forEachIndexed { i, f ->
-                val c = URL(put.getString(i)).openConnection() as HttpURLConnection
-                try {
-                    c.requestMethod = "PUT"
-                    c.doOutput = true
-                    c.connectTimeout = 15000
-                    c.readTimeout = 60000
-                    c.setFixedLengthStreamingMode(sizes[i])
-                    c.outputStream.use { o -> f.open().use { s -> sealFile(raw, i, f.size, s, o) { n -> if (stopped()) throw Fail("abort"); onProgress((done + n) / total) } } }
-                    if (c.responseCode !in 200..299) throw Fail("upload")
-                } catch (e: Fail) { throw e } catch (e: IOException) { throw Fail("net") } finally { c.disconnect() }
+                upload(put.getString(i), raw, i, f, "files") { n -> if (stopped()) throw Fail("abort"); onProgress((done + n) / total) }
                 done += sizes[i]
             }
         } catch (e: Exception) { try { remove(sent) } catch (x: Exception) { }; throw e }
         return sent
     }
 
+    fun upload(url: String, raw: ByteArray, index: Int, f: Source, label: String, onBytes: (Long) -> Unit) {
+        val c = URL(url).openConnection() as HttpURLConnection
+        try {
+            c.requestMethod = "PUT"
+            c.doOutput = true
+            c.connectTimeout = 15000
+            c.readTimeout = 60000
+            c.setFixedLengthStreamingMode(sealedSize(f.size))
+            c.outputStream.use { o -> f.open().use { s -> sealFile(raw, index, f.size, s, o, label, onBytes) } }
+            if (c.responseCode !in 200..299) throw Fail("upload")
+        } catch (e: Fail) { throw e } catch (e: IOException) { throw Fail("net") } finally { c.disconnect() }
+    }
+
     fun remove(s: Sent) { call("DELETE", "/v1/drop/${s.id}", null, s.del) }
 
     fun parseUrl(s: String): Ref? =
-        Regex("/link/d#([A-Za-z0-9_-]{16})\\.([A-Za-z0-9_-]{43})").find(s)?.let { Ref(it.groupValues[1], Core.unb64u(it.groupValues[2])) }
+        Regex("/link/d#(?:([A-Za-z0-9_-]{16})\\.)?([A-Za-z0-9_-]{43})(?![A-Za-z0-9_-])").find(s)?.let { Ref(it.groupValues[1].ifEmpty { null }, Core.unb64u(it.groupValues[2])) }
 
     fun redeem(phrase: String): Ref {
         val (lookup, wrap) = phraseKeys(phrase)
         val r = call("POST", "/v1/phrase", JSONObject().put("l", lookup))
-        return Ref(r.getString("id"), unseal(wrap, r.getString("w")))
+        return Ref(if (r.has("room")) null else r.getString("id"), unseal(wrap, r.getString("w")))
     }
+
+    fun cleanName(n: String) = n.replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001f]"), "_").trimStart('.').ifBlank { "Datei" }
 
     fun open(ref: Ref): Content {
         val r = call("GET", "/v1/drop/${ref.id}", null)
@@ -213,26 +242,25 @@ object Drop {
         val urls = r.optJSONArray("get") ?: JSONArray()
         return Content(o.optString("d"), (0 until f.length()).map { i ->
             val x = f.getJSONObject(i)
-            val name = x.getString("n").replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001f]"), "_").trimStart('.').ifBlank { "Datei" }
-            Remote(name, x.getLong("s"), x.optString("m", "application/octet-stream"), urls.getString(i), i, ref.raw)
+            Remote(cleanName(x.getString("n")), x.getLong("s"), x.optString("m", "application/octet-stream"), urls.getString(i), i, ref.raw)
         }, r.optLong("exp") * 1000)
     }
 
-    fun download(f: Remote, out: OutputStream, onProgress: (Float) -> Unit) {
+    fun download(f: Remote, out: OutputStream, label: String = "files", onProgress: (Float) -> Unit) {
         val c = URL(f.url).openConnection() as HttpURLConnection
         try {
             c.connectTimeout = 15000
             c.readTimeout = 60000
             if (c.responseCode !in 200..299) throw Fail("gone")
             val total = sealedSize(f.size).toFloat()
-            c.inputStream.use { openFile(f.raw, f.index, f.size, it, out) { n -> onProgress(n / total) } }
+            c.inputStream.use { openFile(f.raw, f.index, f.size, it, out, label) { n -> onProgress(n / total) } }
         } catch (e: Fail) { throw e } catch (e: IOException) { throw Fail("net") } finally { c.disconnect() }
     }
 
     fun explain(e: Exception): String = when ((e as? Fail)?.code) {
         "net" -> "Keine Verbindung. Prüfe dein Internet und versuch es noch einmal."
         "rate" -> "Zu viele Versuche. Warte eine Minute."
-        "gone" -> "Nicht gefunden. Der Satz stimmt nicht oder die 12 Stunden sind um."
+        "gone" -> "Nicht gefunden. Der Satz stimmt nicht oder die Zeit ist abgelaufen."
         "key" -> "Die Daten sind beschädigt oder der Link ist unvollständig."
         "too_big" -> "Zusammen höchstens 100 MB."
         "too_many" -> "Höchstens 20 Dateien auf einmal."

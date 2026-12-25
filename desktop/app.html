@@ -52,8 +52,10 @@ button.iconbtn:hover{color:var(--accent);border-color:transparent}
 button.iconbtn svg{width:24px;height:24px;display:block}
 button.iconbtn{min-width:40px;min-height:40px;display:inline-flex;align-items:center;justify-content:center}
 .share{background:var(--field);color:#fff;margin:0 -24px;padding:24px}
-.share button{color:#fff}.share .sentence{font-size:32px;font-weight:600;line-height:1.2;letter-spacing:-.02em;user-select:all}
-.share .qr{border:0;border-radius:0}
+.share button{color:#fff}.share textarea{color:#fff;border-color:rgba(255,255,255,.6)}.share textarea::placeholder{color:#fff;opacity:.82}.share :focus-visible{outline-color:#fff}
+.fr{display:flex;align-items:center;gap:20px;border-top:1px solid rgba(255,255,255,.35)}.fr span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lang button{font-weight:400;color:var(--muted)}.lang button[aria-pressed=true]{font-weight:600;color:var(--text);text-decoration:underline;text-decoration-color:var(--accent);text-decoration-thickness:2px;text-underline-offset:7px}
+.sentence{font-size:32px;font-weight:600;line-height:1.2;letter-spacing:-.02em;user-select:all}
 .clip{line-height:1.5;white-space:pre-wrap;word-break:break-word;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;min-height:24px}
 .tog{display:flex;justify-content:space-between;align-items:center;min-height:56px;border-top:1px solid var(--line);cursor:pointer;gap:16px}
 .tog b{font-weight:600;color:var(--accent)}.tog span.off{color:var(--muted)}
@@ -103,7 +105,7 @@ dialog .text{white-space:pre-wrap;word-break:break-word;max-height:50vh;overflow
       <p id="pairErr" class="small"></p>
       <button id="pairGo" class="primary">Anmelden</button>
     </div>
-    <button id="noAccount" class="link">Ohne Konto auf der Webseite teilen</button>
+    <button id="noAccount" class="link">Ohne Konto gemeinsam teilen</button>
     <button id="loginBack" class="link">Zurück</button>
   </section>
 
@@ -140,14 +142,39 @@ dialog .text{white-space:pre-wrap;word-break:break-word;max-height:50vh;overflow
         </button>
       </div>
       <textarea id="msg" placeholder="Text oder Link einfügen" aria-label="Nachricht"></textarea>
-      <div class="row"><button id="send" class="primary">An alle Geräte senden</button><button id="qrBtn">Für andere Geräte</button><button id="fileBtn">Dateien</button><input id="fileIn" type="file" multiple hidden></div>
+      <div class="row"><button id="send" class="primary">An alle Geräte senden</button></div>
       <span id="sendInfo" class="small"></span>
-      <div id="qrBox" class="col share hidden"><b>Am Computer</b><p>1. Im Browser vici-studios.vercel.app/link öffnen.<br>2. Unter „Abholen“ diese sieben Wörter eintippen:</p><p id="qrPhrase" class="sentence" lang="en"></p><b>Mit dem Handy</b><p>Kamera auf den Code halten und antippen, was erscheint.</p><div id="qrImg" class="qr"></div><b>Die Person ist nicht bei dir?</b><div class="row"><button id="qrCopy">Link kopieren</button></div><p>Geht 12 Stunden, niemand braucht ein Konto.</p></div>
-      <button id="openWeb" class="link" style="padding:0">Sieben Wörter bekommen? Hier abholen</button>
+    </div>
+
+    <div class="card"><b>Mit anderen teilen</b><p class="muted">Text und Dateien, die alle live sehen und ändern. Niemand braucht ein Konto.</p>
+      <button id="toRoom" style="align-self:flex-start">Gemeinsame Sitzung öffnen</button>
     </div>
 
     <h2>Empfangen</h2>
     <div id="list"><p class="muted" id="empty">Noch nichts empfangen.</p></div>
+  </section>
+
+  <section id="room" class="col hidden">
+    <button id="roomBack" class="link">Zurück</button>
+    <div class="share col" id="roomDrop"><h2>Gemeinsam teilen</h2>
+      <p>Was hier steht, sehen alle verbundenen Geräte sofort. Jeder kann es ändern.</p>
+      <textarea id="roomText" placeholder="Text eintippen oder Dateien hierher ziehen" aria-label="Gemeinsamer Text"></textarea>
+      <div id="roomFiles"></div>
+      <div class="row"><button id="fileBtn">Dateien wählen</button><button id="roomCopy">Text kopieren</button><input id="fileIn" type="file" multiple hidden></div>
+      <p id="roomInfo" role="status"></p></div>
+    <h2>Weiteres Gerät dazuholen</h2>
+    <p class="muted">Dort vici-studios.vercel.app/link öffnen und diese Wörter eingeben:</p>
+    <p id="sentence" class="sentence"></p>
+    <div class="row lang"><button data-lang="de">Deutsch</button><button data-lang="en">Englisch</button></div>
+    <p>Oder mit dem Handy die Kamera auf den Code halten.</p>
+    <div id="qrImg" class="qr"></div>
+    <button id="qrCopy">Link kopieren</button>
+    <div class="point" style="gap:12px"><h2>Zeigt ein anderes Gerät sieben Wörter?</h2>
+      <p class="muted">Tippe sie hier ein, dann seht ihr beide dasselbe.</p>
+      <textarea id="words" rows="2" style="min-height:0" placeholder="Hier die sieben Wörter" aria-label="Sieben Wörter" spellcheck="false"></textarea>
+      <p id="wordsInfo" class="small" role="status"></p>
+      <button id="wordsGo" class="primary" style="align-self:flex-start">Verbinden</button></div>
+    <div class="point"><div class="row"><button id="roomFresh">Neue Sitzung</button><button id="roomPrev">Zur vorigen Sitzung</button><button id="roomWipe">Alles löschen</button></div></div>
   </section>
 
   <section id="settings" class="col hidden">
@@ -372,10 +399,10 @@ const deviceName = /Win/.test(navigator.userAgent) ? 'Windows-PC' : /Mac/.test(n
 const D = window.teilenDesktop;
 const BASE = window.TEILEN_BASE;
 const items = [];
-let session = null, loopId = 0, ac = null, signup = false, mail = '', pass = '', codeMode = 'verify', liveTimer = 0, qrUrl = '';
+let session = null, loopId = 0, ac = null, signup = false, mail = '', pass = '', codeMode = 'verify', liveTimer = 0;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function qrSvg(text) { const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 1, margin: 0, scalable: true }); }
-const VIEWS = ['intro', 'login', 'code', 'home', 'settings'];
+const VIEWS = ['intro', 'login', 'code', 'home', 'room', 'settings'];
 function show(v) { for (const x of VIEWS) $(x).classList.toggle('hidden', x !== v); $('status').classList.toggle('hidden', v !== 'home'); $('addDeviceBtn').classList.toggle('hidden', v !== 'home'); $('toSettings').classList.toggle('hidden', v !== 'home'); }
 function setStatus(s) { $('status').classList.toggle('on', s === 'on'); $('statusText').textContent = (s === 'on' ? 'Verbunden' : s === 'connecting' ? 'Verbinde' : 'Getrennt') + '  ·  ' + (localStorage.getItem(LE) || ''); }
 
@@ -556,25 +583,94 @@ $('teamClear').onclick = () => { teamClipText = ''; renderTeamClip(); };
 $('teamTag').onclick = () => { paintSettings(); show('settings'); $('tkHeading').scrollIntoView({ block: 'start' }); };
 $('sendClear').onclick = () => { $('msg').value = ''; $('sendInfo').textContent = ''; };
 $('sendTag').onclick = () => { paintSettings(); show('settings'); $('hkHeading').scrollIntoView({ block: 'start' }); };
-// Teilen ohne Konto: derselbe Code wie auf der Webseite (core.js)
-let phrase = '', sharing = false;
-async function share(files) {
-  const text = $('msg').value.trim();
-  if (sharing) return;
-  if (!text && !files.length) { $('sendInfo').textContent = 'Schreib oben zuerst einen Text.'; return; }
-  sharing = true; $('sendInfo').textContent = 'Wird verschlüsselt'; $('qrBox').classList.add('hidden');
-  try {
-    const r = await Linked.send({ text, files, origin: 'https://vici-studios.vercel.app', onProgress: (p) => { $('sendInfo').textContent = 'Wird hochgeladen, ' + Math.floor(p * 100) + ' %'; } });
-    qrUrl = r.url; phrase = r.phrase; $('sendInfo').textContent = '';
-    $('qrPhrase').textContent = phrase; $('qrImg').innerHTML = qrSvg(qrUrl); $('qrBox').classList.remove('hidden');
-  } catch (e) { $('sendInfo').textContent = Linked.explain(e); }
-  sharing = false;
+// ---- Gemeinsame Sitzung ohne Konto: derselbe Code wie auf der Webseite (core.js)
+const SITE = 'https://vici-studios.vercel.app';
+const mem = { get: (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set: (k, v) => (v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v))) };
+let room = null, note = '', fileRows = '', sure = 0;
+const lang = () => Linked.pickLang({ chosen: mem.get('raum.sprache') });
+function enter(ref, text = '') {
+  if (room) room.stop();
+  note = text; fileRows = ''; $('roomText').value = '';
+  room = new Linked.Room({ key: ref && Linked.unkey(ref.k), phrases: ref?.p, lang: lang(), onChange: drawRoom, onGone: (r) => {
+    if (!r.loaded && note === 'opened') return enter(mem.get('raum'), 'Die geöffnete Sitzung gibt es nicht mehr. Das hier ist deine eigene.');
+    enter(null, r.loaded ? 'Die Sitzung wurde auf einem anderen Gerät gelöscht. Hier ist eine neue.' : '');
+  } });
+  $('qrImg').innerHTML = qrSvg(room.url(SITE));
+  drawRoom(room);
 }
-$('qrBtn').onclick = () => share([]);
+function leave() { if (room?.used) mem.set('raum.vorher', { k: room.key, p: room.state.p }); room?.flush(); }
+function openRoom() { show('room'); if (!room) enter(mem.get('raum')); else room.wake?.(); scrollTo(0, 0); }
+function drawRoom(r) {
+  if (r !== room) return;
+  if (r.loaded) mem.set('raum', { k: r.key, p: r.state.p });
+  const t = $('roomText');
+  t.disabled = !r.loaded;
+  if (t.value !== r.state.d) {
+    const at = [t.selectionStart, t.selectionEnd].map((x) => Linked.moveCaret(t.value, r.state.d, x)), top = t.scrollTop;
+    t.value = r.state.d;
+    if (document.activeElement === t) t.setSelectionRange(...at);
+    t.scrollTop = top;
+  }
+  if ($('sentence').textContent !== r.phrase) $('sentence').textContent = r.phrase;
+  for (const b of document.querySelectorAll('[data-lang]')) b.setAttribute('aria-pressed', b.dataset.lang === lang());
+  $('roomCopy').classList.toggle('hidden', !r.state.d);
+  const prev = mem.get('raum.vorher'); $('roomPrev').classList.toggle('hidden', !prev || prev.k === r.key);
+  const now = JSON.stringify([r.state.f, r.uploads.map((u) => u.i)]);
+  if (now !== fileRows) {
+    fileRows = now;
+    const button = (label, run) => { const b = document.createElement('button'); b.textContent = label; b.onclick = () => run(b); return b; };
+    const row = (f, ...x) => { const d = document.createElement('div'), n = document.createElement('span'); d.className = 'fr'; n.textContent = f.n; d.append(n, ...x); return d; };
+    const load = (f) => button('Laden', async (b) => {
+      b.disabled = true;
+      try {
+        const blob = await r.download(f, (p) => { b.textContent = Math.floor(p * 100) + ' %'; });
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = f.n; a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 60_000); b.textContent = 'Nochmal laden';
+      } catch (e) { b.textContent = 'Nochmal versuchen'; $('roomInfo').textContent = Linked.explain(e); }
+      b.disabled = false;
+    });
+    const x = (f) => button('Entfernen', () => r.removeFile(f.i));
+    $('roomFiles').replaceChildren(...r.state.f.map((f) => row(f, load(f), x(f))), ...r.uploads.map((u) => row(u, x(u))));
+  }
+  const total = r.uploads.reduce((n, u) => n + u.s, 0);
+  $('roomInfo').textContent = r.uploads.length ? `Wird hochgeladen, ${Math.floor(r.uploads.reduce((n, u) => n + u.done * u.s, 0) / Math.max(1, total) * 100)} %`
+    : r.problem === 'net' ? 'Keine Verbindung. Dein Text bleibt hier und wird nachgereicht.'
+    : r.problem ? Linked.explain(r.problem) : !r.online ? 'Wird verbunden'
+    : r.people > 1 ? `${r.people} Geräte verbunden. Änderungen sind sofort überall.`
+    : note && note !== 'opened' ? note : 'Bis jetzt ist nur dieses Gerät verbunden.';
+}
+$('toRoom').onclick = $('noAccount').onclick = openRoom;
+$('roomBack').onclick = () => { room?.flush(); room?.sleep(); show(session ? 'home' : 'login'); };
+$('roomText').oninput = () => room.setText($('roomText').value);
+$('roomCopy').onclick = () => copy(room.state.d, $('roomCopy'));
 $('fileBtn').onclick = () => $('fileIn').click();
-$('fileIn').onchange = () => { const f = [...$('fileIn').files]; $('fileIn').value = ''; if (f.length) share(f); };
-$('openWeb').onclick = $('noAccount').onclick = () => D.openWeb();
-$('qrCopy').onclick = () => copy(qrUrl, $('qrCopy'));
+$('fileIn').onchange = () => { room.addFiles($('fileIn').files); $('fileIn').value = ''; };
+addEventListener('dragover', (e) => e.preventDefault());
+addEventListener('drop', (e) => { e.preventDefault(); if (!$('room').classList.contains('hidden') && e.dataTransfer.files.length) room.addFiles(e.dataTransfer.files); });
+addEventListener('paste', (e) => { if (!$('room').classList.contains('hidden') && e.clipboardData.files.length) { e.preventDefault(); room.addFiles(e.clipboardData.files); } });
+$('qrCopy').onclick = () => copy(room.url(SITE), $('qrCopy'));
+for (const b of document.querySelectorAll('[data-lang]')) b.onclick = () => { mem.set('raum.sprache', b.dataset.lang); room.setLang(b.dataset.lang); };
+$('words').oninput = () => { $('wordsInfo').textContent = Linked.parseUrl($('words').value) ? '' : Linked.phraseHint($('words').value); };
+$('words').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); $('wordsGo').click(); } };
+$('wordsGo').onclick = async () => {
+  const say = (x) => { $('wordsInfo').textContent = x; };
+  try {
+    let ref = Linked.parseUrl($('words').value);
+    if (!ref) { const p = Linked.readPhrase($('words').value); if (p.error) return say(p.error); say('Einen Moment'); ref = await Linked.redeem(p.phrase); }
+    if (ref.id) { D.openWeb(); return say('Das ist eine einzelne Sendung. Öffne den Link im Browser.'); }
+    const k = b64u.enc(ref.raw);
+    if (k !== room.key) { leave(); enter({ k }, 'opened'); }
+    $('words').value = ''; say(''); scrollTo(0, 0);
+  } catch (e) { say(Linked.explain(e)); }
+};
+$('roomFresh').onclick = async () => { mem.set('raum.vorher', null); mem.set('raum', null); await room.flush(); enter(null, 'Neue Sitzung. Die alte läuft auf den anderen Geräten weiter.'); scrollTo(0, 0); };
+$('roomPrev').onclick = () => { const p = mem.get('raum.vorher'); mem.set('raum.vorher', null); leave(); enter(p); scrollTo(0, 0); };
+$('roomWipe').onclick = async () => {
+  const b = $('roomWipe'), reset = () => { b.textContent = 'Alles löschen'; clearTimeout(sure); sure = 0; };
+  if (!sure) { b.textContent = 'Für alle löschen? Nochmal klicken'; sure = setTimeout(reset, 4000); return; }
+  reset();
+  try { await room.wipe(); enter(null, 'Alles gelöscht. Hier ist eine neue Sitzung.'); scrollTo(0, 0); } catch (e) { $('roomInfo').textContent = Linked.explain(e); }
+};
 
 // ---- Einstellungen
 async function paintSettings() {
@@ -630,7 +726,7 @@ $('toSettings').onclick = () => { paintSettings(); show('settings'); };
 $('back').onclick = () => show('home');
 $('logout').onclick = () => {
   loopId++; ac && ac.abort(); localStorage.removeItem(LS); localStorage.removeItem(LE); localStorage.removeItem('link.since'); session = null; items.length = 0; render();
-  $('qrBox').classList.add('hidden'); $('liveBox').classList.add('hidden'); $('pw').value = '';
+  $('liveBox').classList.add('hidden'); $('pw').value = '';
   show('login');
 };
 

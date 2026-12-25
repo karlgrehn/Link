@@ -265,13 +265,13 @@
   const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
   class Room {
-    /** key: vorhandener Schlüssel (Bytes) oder leer für eine neue Sitzung. onChange bei jeder Änderung, onGone wenn gelöscht oder abgelaufen. */
-    constructor({ key = null, lang = 'en', onChange = () => {}, onGone = () => {} } = {}) {
+    /** key: vorhandener Schlüssel (Bytes) oder leer für eine neue Sitzung. phrases: zuletzt gesehene Sätze, damit sie sofort dastehen. onChange bei jeder Änderung, onGone wenn gelöscht oder abgelaufen. */
+    constructor({ key = null, phrases = {}, lang = 'en', onChange = () => {}, onGone = () => {} } = {}) {
       this.fresh = !key;
       this.raw = key || crypto.getRandomValues(new Uint8Array(32));
       this.key = b64u.enc(this.raw);
       this.lang = lang; this.onChange = onChange; this.onGone = onGone;
-      this.state = { d: '', f: [], p: this.fresh ? { [lang]: makePhrase(lang) } : {} };
+      this.state = { d: '', f: [], p: this.fresh ? { [lang]: makePhrase(lang) } : { ...phrases } };
       this.base = { d: '', f: [], p: {} };
       this.rev = 0; this.people = 1; this.online = false; this.loaded = this.fresh; this.problem = null;
       this.uploads = []; this.dirty = false; this.stopped = false;
@@ -354,6 +354,7 @@
       let theirs;
       try { theirs = readState(JSON.parse(td.decode(await unseal(this.raw, b)))); } catch { return this.#changed('key'); }
       if (rev <= this.rev) return;
+      if (!this.loaded) this.state.p = {};
       // Kam die Antwort auf das eigene Speichern nie an, ist der „fremde“ Stand der eigene.
       const same = (a, c) => a && a.d === c.d && JSON.stringify(a.f) === JSON.stringify(c.f);
       this.state = mergeState(same(this.sent, theirs) ? this.sent : this.base, this.state, theirs);

@@ -1,4 +1,4 @@
-// Ergänzt beim Build die Datenschutzseite um die Tageswerte. Aufruf: node datenschutz.mjs <datenschutz.html>
+// Ergänzt beim Build die Datenschutzseite um die Tageswerte und den Stand von Linked. Aufruf: node datenschutz.mjs <datenschutz.html>
 import { readFileSync, writeFileSync } from 'node:fs';
 const f = process.argv[2], marke = '<h2>Speicherort</h2>', s = readFileSync(f, 'utf8');
 if (!s.includes(marke)) throw new Error('Marke fehlt');
@@ -9,4 +9,7 @@ const text = [
   'Aus Bildschirmzeit und Bewegung rechnet das Dashboard zwei grobe Werte für Körper und Psyche aus. Das passiert in deinem Browser, die Werte werden nicht gespeichert und sind keine Diagnose.',
   'Die Tageswerte liegen bei Neon in Frankfurt und sind nur nach der Anmeldung in deinem Konto sichtbar. Tage, die älter als 31 Tage sind, löschen wir. Schaltest du es in einer App aus, sind die Werte dieser App sofort weg. Löschst du dein Konto, sind alle Tage weg (Einwilligung, Art. 6 Abs. 1 a DSGVO).',
 ].map(p => `<p>${p}</p>`).join('');
-writeFileSync(f, s.replace(marke, '<h2>Tageswerte im Dashboard</h2>' + text + marke).replace(/Stand: \d+\. Dezember 2026/, 'Stand: 23. Dezember 2026'));
+const linked = '<h2>Linked ohne Konto</h2><p>Text und Dateien werden auf deinem Gerät verschlüsselt und so bei Neon in Frankfurt gespeichert. Den Schlüssel und die sieben Wörter bekommen wir nicht. Eine gemeinsame Sitzung bleibt, solange ihr sie benutzt. Nach 7 Tagen ohne Nutzung wird alles automatisch gelöscht, eine leere Sitzung nach 12 Stunden, mit „Alles löschen“ alles sofort. Ältere Links zu einzelnen Sendungen enden nach 12 Stunden.</p><p>Dein Browser merkt sich die Sitzung und die Sprache der Wörter in seinem lokalen Speicher, damit du beim nächsten Mal weitermachen kannst. Mit „Neue Sitzung“ vergisst er sie. Bist du im Konto angemeldet und hast dort eine Sprache gewählt, fragt Linked diese ab. Gegen Missbrauch zählen wir Anfragen und belegten Speicher pro IP-Adresse, höchstens 12 Stunden lang und nur im Arbeitsspeicher (Art. 6 Abs. 1 b und f DSGVO).</p>';
+const alt = /<h2>Linked ohne Konto<\/h2>.*?(?=<h2>)/s;
+if (!alt.test(s)) throw new Error('Abschnitt Linked fehlt');
+writeFileSync(f, s.replace(alt, linked).replace(marke, '<h2>Tageswerte im Dashboard</h2>' + text + marke).replace(/Stand: \d+\. Dezember 2026/, 'Stand: 25. Dezember 2026'));

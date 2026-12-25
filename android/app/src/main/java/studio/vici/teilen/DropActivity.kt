@@ -4,13 +4,12 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.widget.TextView
 import studio.vici.teilen.Ui.add
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Holt etwas ab, das mit Merksatz oder QR-Code geteilt wurde. Geht ohne Konto. */
+/** Holt eine einzelne Sendung ab (alte Links und Dateien von eigenen Geräten). Geht ohne Konto. */
 class DropActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -21,10 +20,9 @@ class DropActivity : Activity() {
         col.add(info, 16)
         setContentView(root)
         val url = intent.getStringExtra("url") ?: ""
-        val phrase = intent.getStringExtra("phrase")
         Thread {
             try {
-                val ref = if (phrase != null) Drop.redeem(phrase) else Drop.parseUrl(url) ?: throw Drop.Fail("key")
+                val ref = Drop.parseUrl(url)?.takeIf { it.id != null } ?: throw Drop.Fail("key")
                 val d = Drop.open(ref)
                 runOnUiThread { show(d) }
             } catch (e: Exception) { runOnUiThread { info.text = Drop.explain(e) } }
@@ -46,29 +44,7 @@ class DropActivity : Activity() {
             col.add(acts, 16)
         }
         val loads = d.files.map { f ->
-            var saved: Uri? = null
-            lateinit var b: TextView
-            b = Ui.action(this, 0, "Laden", p.accent) {
-                saved?.let { u ->
-                    try { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(u, f.mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
-                    catch (e: Exception) { info.text = "Keine App kann diese Datei öffnen. Sie liegt in Downloads." }
-                    return@action
-                }
-                b.isEnabled = false
-                Thread {
-                    var t: Files.Target? = null
-                    val err = try {
-                        t = Files.Target(this, f.name, f.mime)
-                        t.stream().use { o -> Drop.download(f, o) { x -> runOnUiThread { b.text = "${(x * 100).toInt()} %" } } }
-                        t.done(); null
-                    } catch (e: Exception) { try { t?.drop() } catch (x: Exception) { }; e }
-                    runOnUiThread {
-                        b.isEnabled = true
-                        if (err == null) { saved = t?.uri; b.text = if (saved != null) "Öffnen" else "Gespeichert"; info.text = "Gespeichert in Downloads" }
-                        else { b.text = "Nochmal"; info.text = if ((err as? Drop.Fail)?.code == "gone") "Der Download ist abgelaufen. Öffne den Satz noch einmal." else Drop.explain(err) }
-                    }
-                }.start()
-            }
+            val b = Files.loadButton(this, f.name, f.mime, p.accent, { info.text = it }) { o, on -> Drop.download(f, o, onProgress = on) }
             col.add(Ui.divider(this), 16); col.getChildAt(col.childCount - 1).layoutParams.height = Ui.dp(this, 1)
             col.add(Ui.fileRow(this, f.name, f.size, p.text, b))
             b

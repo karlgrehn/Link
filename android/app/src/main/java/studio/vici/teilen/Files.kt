@@ -1,11 +1,14 @@
 package studio.vici.teilen
 
+import android.app.Activity
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.widget.TextView
 import android.widget.Toast
 import java.io.File
 import java.io.OutputStream
@@ -63,6 +66,34 @@ object Files {
             if (uri != null) c.contentResolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
         }
         fun drop() { if (uri != null) c.contentResolver.delete(uri, null, null) else file?.delete() }
+    }
+
+    /** „Laden“, dann Fortschritt, dann „Öffnen“. load schreibt die Datei in den Strom und läuft nicht auf dem Haupt-Thread. */
+    fun loadButton(a: Activity, name: String, mime: String, color: Int, say: (String) -> Unit, load: (OutputStream, (Float) -> Unit) -> Unit): TextView {
+        var saved: Uri? = null
+        lateinit var b: TextView
+        b = Ui.action(a, 0, "Laden", color) {
+            saved?.let { u ->
+                try { a.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(u, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
+                catch (e: Exception) { say("Keine App kann diese Datei öffnen. Sie liegt in Downloads.") }
+                return@action
+            }
+            b.isEnabled = false
+            Thread {
+                var t: Target? = null
+                val err = try {
+                    t = Target(a, name, mime)
+                    t.stream().use { o -> load(o) { x -> a.runOnUiThread { b.text = "${(x * 100).toInt()} %" } } }
+                    t.done(); null
+                } catch (e: Exception) { try { t?.drop() } catch (x: Exception) { }; e }
+                a.runOnUiThread {
+                    b.isEnabled = true
+                    if (err == null) { saved = t?.uri; b.text = if (saved != null) "Öffnen" else "Gespeichert"; say("Gespeichert in Downloads") }
+                    else { b.text = "Nochmal"; say(if ((err as? Drop.Fail)?.code == "gone") "Die Datei ist nicht mehr da." else Drop.explain(err)) }
+                }
+            }.start()
+        }
+        return b
     }
 
     fun save(c: Context, text: String) {

@@ -1,6 +1,7 @@
 // Webseite im echten Browser, mit der echten CSP. API und Speicher laufen lokal und werden unter den echten Adressen eingehängt.
 // Aufruf: node test/web.mjs [Ordner für Bilder]
 import http from 'node:http';
+import { Readable } from 'node:stream';
 import { readFileSync, existsSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { PGlite } from '@electric-sql/pglite';
@@ -14,33 +15,36 @@ const API = 'https://br-rapid-wildflower-bgysk6mq-teilen.compute.c-9.eu-central-
 const S3 = 'https://br-rapid-wildflower-bgysk6mq.storage.c-9.eu-central-1.aws.neon.tech';
 const db = new PGlite(); await db.exec(readFileSync(new URL('../schema.sql', import.meta.url), 'utf8'));
 const s3 = await fakeS3();
-const app = createApp(db, { html: 'x', store: createStore({ endpoint: S3, region: 'eu-central-1', accessKeyId: 'k', secretAccessKey: 's', bucket: 'drops' }) });
+const app = createApp(db, { html: 'x', store: createStore({ endpoint: s3.url, region: 'eu-central-1', accessKeyId: 'k', secretAccessKey: 's', bucket: 'drops' }) });
+// Echter Server, weil Playwright laufende Antworten (Live-Verbindung) nicht nachbilden kann.
+const api = http.createServer(async (q, r) => {
+  const ac = new AbortController(); r.on('close', () => ac.abort());
+  const chunks = []; for await (const c of q) chunks.push(c);
+  const out = await app.fetch(new Request('http://x' + q.url, { method: q.method, headers: q.headers, body: ['GET', 'HEAD'].includes(q.method) ? undefined : Buffer.concat(chunks), signal: ac.signal }));
+  r.writeHead(out.status, Object.fromEntries(out.headers));
+  if (out.body) Readable.fromWeb(out.body).on('error', () => {}).pipe(r); else r.end();
+});
+await new Promise((r) => api.listen(0, r));
 const mime = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', woff2: 'font/woff2' };
+let kontoSprache = null;
 const srv = http.createServer((q, r) => {
   let p = q.url.split('?')[0]; if (p === '/link' || p === '/link/d') p = '/link.html';
+  if (p === '/auth/get-session') { r.writeHead(200, { 'set-auth-jwt': 'x.y.z' }); return r.end('{}'); }
+  if (p === '/rest/rpc/sprache') { r.writeHead(200, { 'Content-Type': 'application/json' }); return r.end(JSON.stringify(kontoSprache)); }
   const f = new URL('../../web' + p, import.meta.url);
   if (!existsSync(f)) { r.writeHead(404); return r.end(); }
-  r.writeHead(200, { 'Content-Type': mime[p.split('.').pop()] }); r.end(readFileSync(f));
+  let data = readFileSync(f);
+  if (/\.(html|js)$/.test(p)) data = data.toString().replaceAll(API, 'http://127.0.0.1:' + api.address().port).replaceAll(S3, s3.url);
+  r.writeHead(200, { 'Content-Type': mime[p.split('.').pop()] }); r.end(data);
 });
 await new Promise((r) => srv.listen(0, r));
 const URL0 = 'http://localhost:' + srv.address().port;
 const browser = await pw.chromium.launch();
 const problems = [];
 async function open(opt, path = '/link') {
-  const ctx = await browser.newContext({ locale: 'de-DE', ...opt });
-  await ctx.route((u) => u.origin === API, async (route) => {
-    const q = route.request();
-    const r = await app.fetch(new Request(q.url(), { method: q.method(), headers: q.headers(), body: q.postDataBuffer() || undefined }));
-    await route.fulfill({ status: r.status, headers: Object.fromEntries(r.headers), body: Buffer.from(await r.arrayBuffer()) });
-  });
-  await ctx.route((u) => u.origin === S3, async (route) => {
-    const q = route.request(), u = new URL(q.url());
-    if (q.method() === 'PUT') s3.objects.set(decodeURIComponent(u.pathname), q.postDataBuffer());
-    const o = s3.objects.get(decodeURIComponent(u.pathname));
-    await route.fulfill({ status: o ? 200 : 404, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }, body: q.method() === 'GET' ? o : '' });
-  });
+  const ctx = await browser.newContext({ locale: 'de-DE', timezoneId: 'Europe/Berlin', ...opt });
   const page = await ctx.newPage();
-  page.on('console', (m) => { if (m.type() === 'error') problems.push(m.text()); });
+  page.on('console', (m) => { if (m.type() === 'error' && !/404|409|INTERNET_DISCONNECTED/.test(m.text())) problems.push(m.text()); });
   page.on('pageerror', (e) => problems.push(String(e)));
   await page.goto(URL0 + path);
   return page;
@@ -50,41 +54,72 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
 const snap = async (p, n, full) => { if (shots) await p.screenshot({ path: `${shots}/${n}.png`, fullPage: !!full }); };
 const D = { viewport: { width: 1280, height: 800 } }, M = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true };
 
+const text = (p, id) => p.textContent('#' + id);
+const hat = async (p, f, arg, m) => ok(await p.waitForFunction(f, arg, { timeout: 8000 }).then(() => true, () => false), m);
+const steht = (p, want, m) => hat(p, (w) => document.getElementById('text').value === w, want, m);
+const info = (p, want, m) => hat(p, (w) => document.getElementById('sendInfo').textContent.includes(w), want, m);
+
 const a = await open(D), b = await open(M);
+const satz = await text(a, 'sentence');
+ok(satz.split(' ').length === 7 && /[A-ZÄÖÜ]/.test(satz), 'deutscher Satz steht sofort da: ' + satz);
+ok(await a.locator('#qr svg').count() === 1, 'Code steht sofort da');
+await info(a, 'nur dieses Gerät', 'eigene Sitzung verbunden');
 await snap(a, 'desktop-start', true); await snap(b, 'mobil-start', true);
-await a.fill('#text', 'Hallo, hier sind die Bilder: https://example.com/album');
+const teil = satz.split(' ');
+await b.fill('#phrase', teil.slice(0, 4).join(' ') + ' ');
+ok(await text(b, 'recvInfo') === 'Noch 3 Wörter.', 'zählt beim Tippen mit');
+await b.fill('#phrase', teil[0] + ' xqzzy '); ok((await text(b, 'recvInfo')).startsWith('Wort 2 stimmt nicht: „xqzzy“'), 'nennt das falsche Wort sofort');
+await b.fill('#phrase', 'nur drei Wörter'); await b.click('#redeem .main'); ok((await text(b, 'recvInfo')).includes('genau 7'), 'zu kurzer Satz wird erklärt');
+await b.fill('#phrase', satz.toLowerCase().replace(/ü/g, 'ue').replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ß/g, 'ss')); await b.click('#redeem .main');
+await info(b, '2 Geräte verbunden', 'Handy verbindet sich mit dem Satz, bevor etwas eingegeben ist'); await info(a, '2 Geräte verbunden', 'Computer merkt es');
+ok(await text(b, 'sentence') === satz, 'beide zeigen denselben Satz');
+await a.locator('#text').pressSequentially('Einkauf: Milch'); await steht(b, 'Einkauf: Milch', 'Tippen erscheint live auf dem Handy');
+await b.locator('#text').focus(); await b.keyboard.press('Control+End'); await b.keyboard.type(', Brot'); await steht(a, 'Einkauf: Milch, Brot', 'und zurück');
+// Beide tippen gleichzeitig: einer vorn, einer hinten. Der Cursor darf nicht springen.
+await a.evaluate(() => document.getElementById('text').setSelectionRange(0, 0));
+await Promise.all([a.keyboard.type('Heute ', { delay: 90 }), b.keyboard.type(' und Eier', { delay: 70 })]);
+await steht(a, 'Heute Einkauf: Milch, Brot und Eier', 'gleichzeitig tippen geht'); await steht(b, 'Heute Einkauf: Milch, Brot und Eier', 'auf beiden gleich');
 await a.setInputFiles('#file', [{ name: 'Urlaub.jpg', mimeType: 'image/jpeg', buffer: Buffer.alloc(1_500_000, 7) }, { name: 'Notizen.txt', mimeType: 'text/plain', buffer: Buffer.from('äöü') }]);
-await snap(a, 'desktop-dateien');
-await a.click('#go'); await a.waitForSelector('#ready:not([hidden])');
-const phrase = await a.textContent('#sentence');
-ok(phrase.split(' ').length === 7, 'Satz: ' + phrase);
-ok(!a.url().includes('#') && !phrase.split(' ').some((w) => w.length > 3 && a.url().includes(w)), 'Satz und Schlüssel nicht in der Adresszeile');
-await snap(a, 'desktop-satz');
-await b.fill('#phrase', phrase.split(' ').slice(0, 4).join(' ') + ' ');
-ok(await b.textContent('#recvInfo') === 'Noch 3 Wörter.', 'zählt beim Tippen mit');
-await b.fill('#phrase', phrase.split(' ')[0] + ' xqzzy '); ok((await b.textContent('#recvInfo')).startsWith('Wort 2 stimmt nicht'), 'nennt das falsche Wort sofort');
-await b.fill('#phrase', phrase); ok((await b.textContent('#recvInfo')).startsWith('Alle Wörter passen'), 'sagt, wenn alles passt');
-await b.click('#redeem .main'); await b.waitForSelector('#gotFiles:not([hidden])');
-ok((await b.textContent('#gotText')).startsWith('Hallo') && await b.locator('#gotFiles li').count() === 2, 'Handy öffnet mit dem Satz, ohne Konto');
-await snap(b, 'mobil-empfangen');
-const [dl] = await Promise.all([b.waitForEvent('download'), b.click('#gotFiles li:nth-child(2) button')]);
+await hat(b, () => document.querySelectorAll('#files li').length === 2 && document.querySelectorAll('#files li button').length === 4, null, 'Dateien erscheinen auf dem Handy');
+await hat(a, () => document.querySelectorAll('#files li button').length === 4 && !document.getElementById('sendInfo').textContent.includes('hochgeladen'), null, 'Hochladen fertig');
+await snap(a, 'desktop-gemeinsam'); await snap(b, 'mobil-gemeinsam');
+const [dl] = await Promise.all([b.waitForEvent('download'), b.click('#files li:nth-child(2) button:first-of-type')]);
 ok(dl.suggestedFilename() === 'Notizen.txt' && readFileSync(await dl.path(), 'utf8') === 'äöü', 'Datei geladen');
-await b.goto(URL0 + '/link'); await b.fill('#text', 'WLAN: gast-2026'); await b.click('#go'); await b.waitForSelector('#ready:not([hidden])');
-await snap(b, 'mobil-satz', true);
-const url = await b.evaluate(() => { let u; navigator.clipboard.writeText = async (t) => { u = t; }; document.getElementById('copyUrl').click(); return u; });
-await a.goto(URL0 + '/link'); await a.fill('#phrase', url); await a.click('#redeem .main'); await a.waitForSelector('#gotText:not([hidden])');
-ok(await a.textContent('#gotText') === 'WLAN: gast-2026', 'Link statt Wörter eingefügt geht auch');
-await b.fill('#phrase', '').catch(() => {});
-await b.click('#wipe'); await b.waitForSelector('#start:not([hidden])');
-ok((await b.textContent('#sendInfo')).startsWith('Gelöscht'), 'sofort löschen');
-await b.fill('#phrase', 'quiet foxes paint'); await b.click('#redeem .main');
-ok((await b.textContent('#recvInfo')).includes('sieben') || (await b.textContent('#recvInfo')).includes('7'), 'zu kurzer Satz wird erklärt');
-const okProblems = problems.length;
-ok(okProblems === 0, 'keine Fehler in der Konsole ' + problems.join(' | '));
-const c = await open({ ...M, colorScheme: 'dark' }); await snap(c, 'mobil-dunkel');
-const e = await open(D, '/link/d#' + 'A'.repeat(16) + '.' + 'A'.repeat(43)); await e.waitForFunction(() => document.getElementById('h-got').textContent === 'Nicht verfügbar');
-ok(true, 'abgelaufener Link wird erklärt');
-const w = await a.evaluate(() => document.documentElement.scrollWidth <= innerWidth) && await b.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
-ok(w, 'nichts läuft seitlich über');
-await browser.close(); srv.close(); s3.close();
+await b.click('#files li:nth-child(1) button:last-of-type'); await hat(a, () => document.querySelectorAll('#files li').length === 1, null, 'Datei entfernen gilt für alle');
+ok(!a.url().includes('#') && !teil.some((w) => w.length > 3 && a.url().includes(w)), 'Satz und Schlüssel nicht in der Adresszeile');
+await a.reload(); await steht(a, 'Heute Einkauf: Milch, Brot und Eier', 'nach dem Neuladen dieselbe Sitzung'); ok(await text(a, 'sentence') === satz, 'derselbe Satz');
+await a.click('[data-lang=en]'); await hat(a, () => /^[a-z ]+$/.test(document.getElementById('sentence').textContent), null, 'umschalten auf Englisch');
+const en = await text(a, 'sentence'); await info(a, '2 Geräte', 'noch verbunden');
+const url = await a.evaluate(() => { let u; navigator.clipboard.writeText = async (t) => { u = t; }; document.getElementById('copyUrl').click(); return u; });
+ok(!satz.split(' ').concat(en.split(' ')).some((w) => w.length > 3 && url.includes(w)), 'Satz nicht aus dem Link ablesbar');
+const c = await open({ ...D, timezoneId: 'America/New_York', locale: 'en-US' });
+ok(/^[a-z ]+$/.test(await text(c, 'sentence')), 'in New York zuerst Englisch');
+await c.fill('#text', 'meins'); await info(c, 'nur dieses', 'eigene Sitzung'); await c.waitForTimeout(600);
+await c.fill('#phrase', en); await c.click('#redeem .main'); await steht(c, 'Heute Einkauf: Milch, Brot und Eier', 'auch der englische Satz führt hin');
+await c.click('#back'); await steht(c, 'meins', 'zurück zur eigenen Sitzung');
+await c.fill('#phrase', url); await c.click('#redeem .main'); await steht(c, 'Heute Einkauf: Milch, Brot und Eier', 'Link statt Wörter eingefügt geht auch');
+const l = await open(M, url.slice(url.indexOf('/link'))); await steht(l, 'Heute Einkauf: Milch, Brot und Eier', 'Link oder Code öffnet die Sitzung'); ok(!l.url().includes('#'), 'Schlüssel verschwindet aus der Adresse');
+await info(a, '4 Geräte', 'vier Geräte verbunden');
+await b.context().setOffline(true); await b.locator('#text').fill('offline getippt'); await info(b, 'Keine Verbindung', 'ohne Netz wird es erklärt');
+await b.context().setOffline(false); await steht(a, 'offline getippt', 'wird nachgereicht');
+await l.click('#fresh'); await hat(l, (s) => document.getElementById('sentence').textContent !== s, satz, 'neue Sitzung'); ok(await l.inputValue('#text') === '' && await l.locator('#back').isHidden(), 'alte Sitzung vergessen');
+await b.click('#wipe'); ok(await b.inputValue('#text') !== '', 'Löschen fragt nach'); await b.click('#wipe');
+await info(b, 'Alles gelöscht', 'alles löschen'); await info(a, 'auf einem anderen Gerät gelöscht', 'andere erfahren es');
+await b.fill('#phrase', satz); await b.click('#redeem .main'); await hat(b, () => document.getElementById('recvInfo').textContent.startsWith('Nicht gefunden'), null, 'alter Satz geht nicht mehr');
+// Sprache aus dem Konto
+const k = await open(D); kontoSprache = 'en';
+await k.evaluate(() => localStorage.setItem('vici-sprache', '""')); await k.reload();
+await hat(k, () => /^[a-z ]+$/.test(document.getElementById('sentence').textContent), null, 'Sprache aus dem Konto geht vor Standort');
+// Alte Links einzelner Sendungen bleiben gültig
+await k.addScriptTag({ url: '/link/core.js' }).catch(() => {});
+const alt = await k.evaluate(async () => (await Linked.send({ text: 'WLAN: gast-2026', files: [new File(['x'], 'x.txt')], origin: '' })).url);
+const g = await open(M, alt); await hat(g, () => document.getElementById('gotText').textContent === 'WLAN: gast-2026' && document.querySelectorAll('#gotFiles li').length === 1, null, 'alter Link öffnet sich noch');
+await g.click('#toPhrase'); await hat(g, () => document.getElementById('sentence').textContent.split(' ').length === 7, null, 'von dort zur eigenen Sitzung');
+ok(problems.length === 0, 'keine Fehler in der Konsole ' + problems.join(' | '));
+const e = await open(D, '/link/d#' + 'A'.repeat(16) + '.' + 'A'.repeat(43)); await hat(e, () => document.getElementById('h-got').textContent === 'Nicht verfügbar', null, 'abgelaufener Link wird erklärt');
+const e2 = await open(D, '/link/d#' + 'A'.repeat(43)); await info(e2, 'gibt es nicht mehr', 'abgelaufene Sitzung wird erklärt');
+const dark = await open({ ...M, colorScheme: 'dark' }); await dark.waitForTimeout(500); await snap(dark, 'mobil-dunkel');
+let breit = true; for (const p of [a, b, k]) breit &&= await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+ok(breit, 'nichts läuft seitlich über');
+await browser.close(); srv.close(); api.close(); s3.close();
 console.log(fails ? fails + ' FEHLER' : 'ALLES OK'); process.exit(fails ? 1 : 0);

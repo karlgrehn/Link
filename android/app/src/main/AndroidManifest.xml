@@ -68,7 +68,7 @@
             android:turnScreenOn="true" />
 
         <!-- Dreht man das Handy, darf nicht noch einmal hochgeladen werden. -->
-        <activity android:name=".QrActivity" android:exported="false" android:excludeFromRecents="true" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation" />
+        <activity android:name=".OwnActivity" android:exported="false" android:excludeFromRecents="true" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation" />
         <activity android:name=".DropActivity" android:exported="false" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation" />
         <activity android:name=".PairActivity" android:exported="false" android:excludeFromRecents="true" />
         <activity android:name=".VoiceActivity" android:exported="true" android:excludeFromRecents="true" />

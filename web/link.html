@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Linked: Dateien und Text ohne Konto verschicken</title>
-<meta name="description" content="Datei oder Text ablegen, QR-Code zeigen oder einen kurzen englischen Satz sagen. Ohne Konto, verschlüsselt, nach 12 Stunden weg.">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; connect-src https://br-rapid-wildflower-bgysk6mq-teilen.compute.c-9.eu-central-1.aws.neon.tech https://br-rapid-wildflower-bgysk6mq.storage.c-9.eu-central-1.aws.neon.tech; base-uri 'none'; form-action 'none'">
+<title>Linked: Text und Dateien ohne Konto teilen</title>
+<meta name="description" content="Text und Dateien auf mehreren Geräten gemeinsam ändern. Verbunden mit einem Satz aus sieben Wörtern oder einem QR-Code. Ohne Konto, verschlüsselt.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://br-rapid-wildflower-bgysk6mq-teilen.compute.c-9.eu-central-1.aws.neon.tech https://br-rapid-wildflower-bgysk6mq.storage.c-9.eu-central-1.aws.neon.tech; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#BF4415">
@@ -17,66 +17,59 @@
 <svg class="sprite" aria-hidden="true"><symbol id="i-file" viewBox="0 -960 960 960"><path d="M240-80q-33 0-56.5-23.5T160-160v-640q0-33 23.5-56.5T240-880h320l240 240v480q0 33-23.5 56.5T720-80H240Zm280-520v-200H240v640h480v-440H520ZM240-800v200-200 640-640Z"/></symbol><symbol id="i-attach" viewBox="0 -960 960 960"><path d="M720-330q0 104-73 177T470-80q-104 0-177-73t-73-177v-370q0-75 52.5-127.5T400-880q75 0 127.5 52.5T580-700v350q0 46-32 78t-78 32q-46 0-78-32t-32-78v-370h80v370q0 13 8.5 21.5T470-320q13 0 21.5-8.5T500-350v-350q-1-42-29.5-71T400-800q-42 0-71 29t-29 71v370q-1 71 49 120.5T470-160q70 0 119-49.5T640-330v-390h80v390Z"/></symbol><symbol id="i-copy" viewBox="0 -960 960 960"><path d="M360-240q-33 0-56.5-23.5T280-320v-480q0-33 23.5-56.5T360-880h360q33 0 56.5 23.5T800-800v480q0 33-23.5 56.5T720-240H360Zm0-80h360v-480H360v480ZM200-80q-33 0-56.5-23.5T120-160v-560h80v560h440v80H200Zm160-240v-480 480Z"/></symbol><symbol id="i-load" viewBox="0 -960 960 960"><path d="M480-320 280-520l56-58 104 104v-326h80v326l104-104 56 58-200 200ZM240-160q-33 0-56.5-23.5T160-240v-120h80v120h480v-120h80v120q0 33-23.5 56.5T720-160H240Z"/></symbol><symbol id="i-x" viewBox="0 -960 960 960"><path d="m256-200-56-56 224-224-224-224 56-56 224 224 224-224 56 56-224 224 224 224-56 56-224-224-224 224Z"/></symbol><symbol id="i-share" viewBox="0 -960 960 960"><path d="M720-80q-50 0-85-35t-35-85q0-7 1-14.5t3-13.5L322-392q-17 15-38 23.5t-44 8.5q-50 0-85-35t-35-85q0-50 35-85t85-35q23 0 44 8.5t38 23.5l282-164q-2-6-3-13.5t-1-14.5q0-50 35-85t85-35q50 0 85 35t35 85q0 50-35 85t-85 35q-23 0-44-8.5T638-672L356-508q2 6 3 13.5t1 14.5q0 7-1 14.5t-3 13.5l282 164q17-15 38-23.5t44-8.5q50 0 85 35t35 85q0 50-35 85t-85 35Zm0-640q17 0 28.5-11.5T760-760q0-17-11.5-28.5T720-800q-17 0-28.5 11.5T680-760q0 17 11.5 28.5T720-720ZM240-440q17 0 28.5-11.5T280-480q0-17-11.5-28.5T240-520q-17 0-28.5 11.5T200-480q0 17 11.5 28.5T240-440Zm480 280q17 0 28.5-11.5T760-200q0-17-11.5-28.5T720-240q-17 0-28.5 11.5T680-200q0 17 11.5 28.5T720-160Zm0-600ZM240-480Zm480 280Z"/></symbol><symbol id="i-back" viewBox="0 -960 960 960"><path d="m313-440 224 224-57 56-320-320 320-320 57 56-224 224h487v80H313Z"/></symbol><symbol id="kite" viewBox="0 0 100 100"><path d="M50 5 89 72 50 95 11 72Z"/></symbol></svg>
 <header>
   <a class="brand" href="/link"><svg class="logo" aria-hidden="true"><use href="#kite"/></svg>Linked</a>
-  <nav><a href="#apps">Apps</a><a href="/">vici.studios</a></nav>
+  <nav><a href="#phrase" id="toPhrase">Wörter eingeben</a><a href="#apps" class="wide">Apps</a><a href="/" class="wide">vici.studios</a></nav>
 </header>
 <main>
-  <div class="split" id="start">
+  <div id="start">
+  <div class="split">
     <section class="send" id="drop" aria-labelledby="h-send">
       <svg class="motif" aria-hidden="true"><use href="#kite"/></svg>
-      <h1 id="h-send">Senden</h1>
-      <p class="lead">Leg etwas hinein und tippe auf „Teilen“. Dann siehst du, wie es auf das andere Gerät kommt.</p>
+      <h1 id="h-send">Gemeinsam teilen</h1>
+      <p class="lead">Was hier steht, sehen alle verbundenen Geräte sofort. Jeder kann es ändern.</p>
       <label class="sr" for="text">Text oder Link</label>
       <textarea id="text" placeholder="Text eintippen oder Dateien hierher ziehen"></textarea>
       <ul id="files" class="files" hidden></ul>
-      <p id="sendInfo" class="info" role="status"></p>
-      <progress id="bar" max="1" value="0" hidden aria-label="Hochladen"></progress>
       <div class="acts">
         <button id="pick" type="button"><svg class="ic" aria-hidden="true"><use href="#i-attach"/></svg>Dateien wählen</button>
-        <button id="go" class="main" type="button">Teilen</button>
-        <button id="cancel" type="button" hidden>Abbrechen</button>
+        <button id="copyText" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span>Text kopieren</span></button>
+        <a id="openUrl" rel="noopener noreferrer" target="_blank" hidden>Link öffnen</a>
       </div>
+      <p id="sendInfo" class="info" role="status"></p>
       <input id="file" type="file" multiple hidden>
     </section>
-    <section class="recv" aria-labelledby="h-recv">
-      <h2 id="h-recv">Abholen</h2>
-      <form id="redeem">
-        <label for="phrase">Das andere Gerät zeigt sieben englische Wörter. Tippe sie hier ein.</label>
-        <textarea id="phrase" rows="3" placeholder="zum Beispiel: quiet foxes paint golden lamps near rivers" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" lang="en"></textarea>
-        <p id="recvInfo" class="info" role="status"></p>
-        <div class="acts"><button class="main" type="submit">Abholen</button></div>
-      </form>
+    <section class="invite" aria-labelledby="h-ready">
+      <h2 id="h-ready">Weiteres Gerät dazuholen</h2>
+      <p class="how">Dort <b id="where"></b> öffnen und diese Wörter eingeben:</p>
+      <p id="sentence" class="sentence"></p>
+      <div class="lang" role="group" aria-label="Sprache der Wörter">
+        <button type="button" data-lang="de">Deutsch</button><button type="button" data-lang="en">Englisch</button>
+      </div>
+      <div class="scan">
+        <div class="qr" id="qr" role="img" aria-label="QR-Code zum Verbinden"></div>
+        <div>
+          <p>Oder mit dem Handy die Kamera auf den Code halten.</p>
+          <div class="acts">
+            <button id="copyUrl" type="button"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span>Link kopieren</span></button>
+            <button id="shareUrl" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-share"/></svg>Link schicken</button>
+          </div>
+        </div>
+      </div>
+      <div class="acts low">
+        <button id="fresh" type="button">Neue Sitzung</button>
+        <button id="wipe" type="button">Alles löschen</button>
+        <button id="back" type="button" hidden>Zurück zur vorigen Sitzung</button>
+      </div>
     </section>
   </div>
-
-  <section class="ready" id="ready" hidden aria-labelledby="h-ready">
-    <svg class="motif" aria-hidden="true"><use href="#kite"/></svg>
-    <h2 id="h-ready">Fertig. So kommt es auf das andere Gerät:</h2>
-    <div class="words">
-      <h3>Am Computer</h3>
-      <ol class="steps">
-        <li>Im Browser <b id="where"></b> öffnen.</li>
-        <li>Unter „Abholen“ diese sieben Wörter eintippen:</li>
-      </ol>
-      <p id="sentence" class="sentence" lang="en"></p>
-    </div>
-    <div class="scan">
-      <h3>Mit dem Handy</h3>
-      <p>Kamera auf den Code halten und antippen, was erscheint.</p>
-      <div class="qr" id="qr" role="img" aria-label="QR-Code zum Abholen"></div>
-    </div>
-    <div class="more">
-      <div class="acts">
-        <span>Die Person ist nicht bei dir?</span>
-        <button id="copyUrl" type="button"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span>Link kopieren</span></button>
-        <button id="shareUrl" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-share"/></svg>Link schicken</button>
-      </div>
-      <p class="info" id="until"></p>
-      <div class="acts low">
-        <button id="again" type="button">Noch etwas senden</button>
-        <button id="wipe" type="button">Jetzt löschen</button>
-      </div>
-    </div>
+  <section class="recv" aria-labelledby="h-recv">
+    <div><h2 id="h-recv">Zeigt ein anderes Gerät sieben Wörter?</h2>
+    <label for="phrase">Tippe sie hier ein, dann seht ihr beide dasselbe.</label></div>
+    <form id="redeem">
+      <textarea id="phrase" rows="2" placeholder="Hier die sieben Wörter" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></textarea>
+      <div class="acts"><button class="main" type="submit">Verbinden</button><p id="recvInfo" class="info" role="status"></p></div>
+    </form>
   </section>
+  </div>
 
   <section class="got" id="got" hidden aria-labelledby="h-got">
     <h2 id="h-got" tabindex="-1">Einen Moment</h2>
@@ -93,9 +86,10 @@
   <section class="facts" aria-labelledby="h-facts">
     <h2 id="h-facts">Was mit deinen Daten passiert</h2>
     <dl>
-      <div><dt>Verschlüsselt, bevor sie dein Gerät verlassen</dt><dd>Der Server speichert nur unlesbare Daten. Den Satz und den Schlüssel bekommt er nie.</dd></div>
-      <div><dt>Die sieben Wörter kann niemand erraten</dt><dd>Sie werden jedes Mal neu ausgewürfelt, aus rund 280 Billionen Möglichkeiten, und stehen nicht im Link. Gib Wörter, Code und Link nur Leuten, die es bekommen sollen: Jedes davon genügt zum Abholen.</dd></div>
-      <div><dt>Nach 12 Stunden nicht mehr abrufbar</dt><dd>Danach werden die Daten automatisch gelöscht. Früher geht es mit „Jetzt löschen“.</dd></div>
+      <div><dt>Verschlüsselt, bevor sie dein Gerät verlassen</dt><dd>Der Server speichert nur unlesbare Daten. Die Wörter und den Schlüssel bekommt er nie.</dd></div>
+      <div><dt>Die sieben Wörter kann niemand erraten</dt><dd>Sie werden jedes Mal neu ausgewürfelt, aus rund 280 Billionen Möglichkeiten, und stehen nicht im Link. Gib Wörter, Code und Link nur Leuten, die mitlesen und mitschreiben sollen: Jedes davon genügt.</dd></div>
+      <div><dt>Die Sitzung bleibt, bis ihr sie nicht mehr braucht</dt><dd>Wörter, Code und Link bleiben gleich, auch wenn sich der Inhalt ändert. Nach 7 Tagen ohne Nutzung wird alles automatisch gelöscht, mit „Alles löschen“ sofort.</dd></div>
+      <div><dt>Dieser Browser merkt sich die Sitzung</dt><dd>Beim nächsten Öffnen bist du wieder dabei. An einem fremden Computer tippe am Ende auf „Neue Sitzung“, dann ist sie dort vergessen.</dd></div>
       <div><dt>Bis 100 MB, bis 20 Dateien</dt><dd>Kein Konto, keine Anmeldung, kein Tracking.</dd></div>
     </dl>
   </section>

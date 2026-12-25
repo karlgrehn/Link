@@ -3,7 +3,7 @@
   const L = globalThis.Linked;
   const $ = (id) => document.getElementById(id);
   const show = (id, on) => { $(id).hidden = !on; };
-  const view = (name) => { for (const v of ['start', 'ready', 'got']) show(v, v === name); scrollTo(0, 0); };
+  const view = (name) => { for (const v of ['start', 'got']) show(v, v === name); scrollTo(0, 0); };
   const size = (n) => (n < 1000 ? n + ' B' : n < 1e6 ? Math.round(n / 1e3) + ' KB' : (n / 1e6).toFixed(1).replace('.', ',') + ' MB');
   const time = (ms) => new Date(ms).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
   const svgNs = 'http://www.w3.org/2000/svg';
@@ -15,6 +15,7 @@
   function row(name, bytes, ...rest) {
     const li = document.createElement('li'), n = document.createElement('span'), s = document.createElement('span');
     n.className = 'n'; n.textContent = name; n.title = name; s.className = 's'; s.textContent = size(bytes);
+    if (bytes == null) s.textContent = '';
     li.append(icon('file'), n, s, ...rest);
     return li;
   }
@@ -24,46 +25,92 @@
     setTimeout(() => { label.textContent = old; }, 1600);
   }
 
-  // ---------- Senden ----------
-  let files = [], sent = null, abort = null;
-  function drawFiles() {
-    $('files').replaceChildren(...files.map((f, i) => {
+  // ---------- Gemeinsame Sitzung ----------
+  const SITE = location.origin;
+  const mem = { get: (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+  let room = null, note = '', files = '';
+  let lang = L.pickLang({ chosen: mem.get('linked-sprache'), account: mem.get('vici-sprache') });
+
+  function enter(ref, text = '') {
+    if (room) room.stop();
+    note = text; files = '';
+    $('text').value = '';
+    room = new L.Room({ key: ref && L.unkey(ref.k), phrases: ref?.p, lang, onChange: draw, onGone: gone });
+    drawQr(room.url(SITE));
+    draw(room);
+  }
+  // Fremde Sitzung öffnen. Die eigene bleibt erreichbar, wenn schon etwas darin steht.
+  function join(raw) {
+    const k = btoa(String.fromCharCode(...raw)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    if (room && room.key === k) { view('start'); return; }
+    leave(); view('start');
+    enter({ k }, 'opened');
+  }
+  const home = () => { view('start'); if (!room) enter(mem.get('linked-raum')); };
+  function leave() {
+    const now = room ? { k: room.key, p: room.state.p, u: room.used } : mem.get('linked-raum');
+    if (now?.u) mem.set('linked-vorher', now);
+    room?.flush();
+  }
+  function gone(r) {
+    if (!r.loaded && note === 'opened') return enter(mem.get('linked-raum'), 'Die geöffnete Sitzung gibt es nicht mehr. Das hier ist deine eigene.');
+    const text = !r.loaded ? '' : 'Die Sitzung wurde auf einem anderen Gerät gelöscht. Hier ist eine neue.';
+    enter(null, text);
+  }
+  function draw(r) {
+    if (r !== room) return;
+    if (r.loaded) mem.set('linked-raum', { k: r.key, p: r.state.p, u: r.used });
+    const t = $('text');
+    t.disabled = !r.loaded;
+    if (t.value !== r.state.d) { // Änderung von einem anderen Gerät: Cursor bleibt an seiner Stelle
+      const at = [t.selectionStart, t.selectionEnd].map((x) => L.moveCaret(t.value, r.state.d, x)), top = t.scrollTop;
+      t.value = r.state.d;
+      if (document.activeElement === t) t.setSelectionRange(...at);
+      t.scrollTop = top;
+    }
+    if ($('sentence').textContent !== r.phrase) $('sentence').textContent = r.phrase;
+    $('sentence').lang = lang;
+    for (const b of document.querySelectorAll('[data-lang]')) b.setAttribute('aria-pressed', b.dataset.lang === lang);
+    const link = /https?:\/\/\S+/.exec(r.state.d);
+    show('copyText', !!r.state.d); show('openUrl', !!link); if (link) $('openUrl').href = link[0];
+    const before = mem.get('linked-vorher');
+    show('back', !!before && before.k !== r.key);
+    drawFiles(r);
+    $('sendInfo').textContent = r.uploads.length ? `Wird hochgeladen, ${Math.floor(r.uploads.reduce((n, u) => n + u.done * u.s, 0) / Math.max(1, r.uploads.reduce((n, u) => n + u.s, 0)) * 100)} %`
+      : r.problem === 'net' ? 'Keine Verbindung. Dein Text bleibt hier und wird nachgereicht.'
+      : r.problem ? L.explain(r.problem)
+      : !r.online ? 'Wird verbunden'
+      : r.people > 1 ? `${r.people} Geräte verbunden. Änderungen sind sofort überall.`
+      : note && note !== 'opened' ? note : 'Bis jetzt ist nur dieses Gerät verbunden.';
+  }
+  function drawFiles(r) {
+    const now = JSON.stringify([r.state.f, r.uploads.map((u) => u.i)]);
+    if (now === files) return; // sonst würde jeder Tastendruck laufende Downloads neu zeichnen
+    files = now;
+    const x = (f) => {
       const b = document.createElement('button');
-      b.type = 'button'; b.setAttribute('aria-label', f.name + ' entfernen'); b.append(icon('x'));
-      b.disabled = !!abort;
-      b.onclick = () => { files.splice(i, 1); drawFiles(); };
-      return row(f.name, f.size, b);
-    }));
-    show('files', files.length > 0);
+      b.type = 'button'; b.setAttribute('aria-label', f.n + ' entfernen'); b.append(icon('x'));
+      b.onclick = () => r.removeFile(f.i);
+      return b;
+    };
+    $('files').replaceChildren(...r.state.f.map((f) => row(f.n, f.s, loadButton(f.n, (p) => r.download(f, p), 'sendInfo').b, x(f))), ...r.uploads.map((u) => row(u.n, u.s, x(u))));
+    show('files', r.state.f.length + r.uploads.length > 0);
   }
-  function addFiles(list) {
-    if (abort || !list.length) return;
-    files = files.concat([...list]);
-    const over = files.length > L.MAX_FILES ? 'too_many' : files.reduce((n, f) => n + f.size, 0) > L.MAX_BYTES ? 'too_big' : null;
-    $('sendInfo').textContent = over ? L.explain({ code: over }) : '';
-    drawFiles();
-  }
-  function busy(on) {
-    for (const id of ['go', 'pick', 'text']) $(id).disabled = on;
-    show('cancel', on);
-    show('bar', on && files.length > 0);
-    drawFiles();
-  }
-  async function send() {
-    if (abort) return;
-    const text = $('text').value.trim();
-    if (!text && !files.length) { $('sendInfo').textContent = 'Tipp etwas ein oder wähle eine Datei.'; $('text').focus(); return; }
-    abort = new AbortController(); busy(true);
-    $('sendInfo').textContent = 'Wird verschlüsselt'; $('bar').value = 0;
-    try {
-      sent = await L.send({ text, files, origin: location.origin, signal: abort.signal, onProgress: (p) => { $('bar').value = p; $('sendInfo').textContent = 'Wird hochgeladen, ' + Math.floor(p * 100) + ' %'; } });
-      $('sentence').textContent = sent.phrase;
-      $('until').textContent = 'Geht bis ' + time(Date.now() + 12 * 3600e3) + ' Uhr, danach nicht mehr.';
-      drawQr(sent.url);
-      $('text').value = ''; files = []; $('sendInfo').textContent = '';
-      view('ready');
-    } catch (e) { $('sendInfo').textContent = e.code === 'abort' ? '' : L.explain(e); }
-    abort = null; busy(false);
+  function loadButton(name, load, info) {
+    const b = document.createElement('button'); b.type = 'button'; b.append(icon('load'), 'Laden');
+    const run = async () => {
+      if (b.disabled) return;
+      b.disabled = true;
+      try {
+        const blob = await load((p) => { b.textContent = Math.floor(p * 100) + ' %'; });
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+        b.textContent = 'Nochmal laden';
+      } catch (e) { b.textContent = 'Nochmal versuchen'; $(info).textContent = e.code === 'gone' ? 'Die Datei ist nicht mehr da. Lade die Seite neu.' : L.explain(e); }
+      b.disabled = false;
+    };
+    b.onclick = run;
+    return { b, run };
   }
   function drawQr(url) {
     const q = qrcode(0, 'M'); q.addData(url); q.make();
@@ -73,22 +120,33 @@
     s.setAttribute('viewBox', `0 0 ${n} ${n}`); s.setAttribute('shape-rendering', 'crispEdges'); p.setAttribute('d', d); s.append(p);
     $('qr').replaceChildren(s);
   }
-  if (matchMedia('(pointer: coarse)').matches) $('text').placeholder = 'Text eintippen oder Dateien wählen';
-  $('go').onclick = send;
-  $('cancel').onclick = () => abort && abort.abort();
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  if (coarse) $('text').placeholder = 'Text eintippen oder Dateien wählen';
+  $('text').oninput = () => room.setText($('text').value);
   $('pick').onclick = () => $('file').click();
-  $('file').onchange = () => { addFiles($('file').files); $('file').value = ''; };
-  $('text').onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) send(); };
+  $('file').onchange = () => { room.addFiles($('file').files); $('file').value = ''; };
+  $('copyText').onclick = () => copy(room.state.d, $('copyText'));
   $('where').textContent = location.host + '/link';
-    $('copyUrl').onclick = () => copy(sent.url, $('copyUrl'));
+  $('copyUrl').onclick = () => copy(room.url(SITE), $('copyUrl'));
   // Am Handy das Teilen-Menü, am Computer Kopieren. Nur ein Knopf, damit niemand wählen muss.
-  const sheet = !!navigator.share && matchMedia('(pointer: coarse)').matches;
+  const sheet = !!navigator.share && coarse;
   show('shareUrl', sheet); show('copyUrl', !sheet);
-  $('shareUrl').onclick = () => navigator.share({ url: sent.url }).catch(() => {});
-  $('again').onclick = () => { view('start'); $('text').focus(); };
+  $('shareUrl').onclick = () => navigator.share({ url: room.url(SITE) }).catch(() => {});
+  function setLang(l) { lang = l; room.setLang(l); }
+  for (const b of document.querySelectorAll('[data-lang]')) b.onclick = () => { mem.set('linked-sprache', b.dataset.lang); setLang(b.dataset.lang); };
+  $('fresh').onclick = async () => {
+    // „Vergessen“ heißt vergessen: auch der Weg zurück fällt weg.
+    mem.set('linked-vorher', null); mem.set('linked-raum', null);
+    await room.flush(); enter(null, 'Neue Sitzung. Die alte läuft auf den anderen Geräten weiter.');
+  };
+  $('back').onclick = () => { const b = mem.get('linked-vorher'); leave(); if (!room.used) mem.set('linked-vorher', null); enter(b); };
+  let sure = 0;
   $('wipe').onclick = async () => {
-    try { await L.remove(sent); view('start'); $('sendInfo').textContent = 'Gelöscht. Satz und Link gehen nicht mehr.'; }
-    catch (e) { $('until').textContent = L.explain(e); }
+    const b = $('wipe'), reset = () => { b.textContent = 'Alles löschen'; clearTimeout(sure); sure = 0; };
+    if (!sure) { b.textContent = 'Für alle Geräte löschen? Nochmal tippen'; sure = setTimeout(reset, 4000); return; }
+    reset();
+    try { await room.wipe(); enter(null, 'Alles gelöscht. Hier ist eine neue Sitzung.'); }
+    catch (e) { $('sendInfo').textContent = L.explain(e); }
   };
   // Ziehen und Einfügen gehen auf der ganzen Seite, nicht nur im Feld.
   let depth = 0;
@@ -96,9 +154,26 @@
   addEventListener('dragenter', (e) => { if (canDrop(e)) { depth++; $('drop').classList.add('over'); } });
   addEventListener('dragleave', (e) => { if (canDrop(e) && --depth <= 0) { depth = 0; $('drop').classList.remove('over'); } });
   addEventListener('dragover', (e) => { if (canDrop(e)) e.preventDefault(); });
-  addEventListener('drop', (e) => { if (canDrop(e)) { e.preventDefault(); depth = 0; $('drop').classList.remove('over'); addFiles(e.dataTransfer.files); } });
-  addEventListener('paste', (e) => { if (!$('start').hidden && e.clipboardData.files.length) { e.preventDefault(); addFiles(e.clipboardData.files); } });
-  addEventListener('beforeunload', (e) => { if (abort) e.preventDefault(); });
+  addEventListener('drop', (e) => { if (canDrop(e)) { e.preventDefault(); depth = 0; $('drop').classList.remove('over'); room.addFiles(e.dataTransfer.files); } });
+  addEventListener('paste', (e) => { if (!$('start').hidden && e.clipboardData.files.length) { e.preventDefault(); room.addFiles(e.clipboardData.files); } });
+  addEventListener('beforeunload', (e) => { if (room?.pending && room.used) { room.flush(); e.preventDefault(); } });
+  let nap = 0;
+  document.addEventListener('visibilitychange', () => {
+    clearTimeout(nap);
+    if (document.hidden) { room?.flush(); nap = setTimeout(() => room?.sleep(), 180_000); }
+    else room?.wake?.();
+  });
+
+  // Im Konto gewählte Sprache. konto.js hinterlegt sie nur, solange man dort angemeldet ist, sonst wird nichts abgefragt.
+  if (mem.get('vici-sprache') !== null && !mem.get('linked-sprache')) (async () => {
+    const r = await fetch('/auth/get-session', { credentials: 'include' }), jwt = r.headers.get('set-auth-jwt');
+    if (!jwt) return;
+    const l = await (await fetch('/rest/rpc/sprache', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + jwt }, body: '{}' })).json();
+    if (l !== null && typeof l !== 'string') return;
+    mem.set('vici-sprache', l || '');
+    const next = L.pickLang({ account: l });
+    if (next !== lang) setLang(next);
+  })().catch(() => {});
 
   // ---------- Empfangen ----------
   async function openDrop(find) {
@@ -114,51 +189,42 @@
       const u = /https?:\/\/\S+/.exec(d.text);
       if (u) { $('gotOpen').href = u[0]; show('gotOpen', true); }
     }
-    const loads = d.files.map((f) => {
-      const b = document.createElement('button'); b.type = 'button'; b.append(icon('load'), 'Laden');
-      const run = async () => {
-        if (b.disabled) return;
-        b.disabled = true;
-        try {
-          const blob = await L.download(f, (p) => { b.textContent = Math.floor(p * 100) + ' %'; });
-          const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = f.name; a.click();
-          setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
-          b.textContent = 'Nochmal laden';
-        } catch (e) { b.textContent = 'Nochmal versuchen'; $('gotInfo').textContent = e.code === 'gone' ? 'Der Download-Link ist abgelaufen. Lade die Seite neu.' : L.explain(e); }
-        b.disabled = false;
-      };
-      b.onclick = run;
-      return { li: row(f.name, f.size, b), run };
-    });
+    const loads = d.files.map((f) => { const x = loadButton(f.name, (p) => L.download(f, p), 'gotInfo'); return { li: row(f.name, f.size, x.b), run: x.run }; });
     $('gotFiles').replaceChildren(...loads.map((x) => x.li));
     show('gotFiles', loads.length > 0); show('gotAll', loads.length > 1);
     $('gotAll').onclick = async () => { for (const x of loads) await x.run(); };
     $('h-got').focus();
   }
   const redeem = async () => {
-    // Wer statt der Wörter den Link einfügt, kommt auch ans Ziel.
-    const ref = L.parseUrl($('phrase').value.trim());
-    if (ref) {
-      try { await openDrop(async () => ref); $('phrase').value = ''; }
-      catch (e) { view('start'); $('recvInfo').textContent = L.explain(e); }
-      return;
-    }
-    const r = L.readPhrase($('phrase').value);
-    if (r.error) { $('recvInfo').textContent = r.error; return; }
-    $('phrase').value = r.phrase; $('recvInfo').textContent = '';
-    try { await openDrop(() => L.redeem(r.phrase)); $('phrase').value = ''; }
-    catch (e) { view('start'); $('recvInfo').textContent = L.explain(e); $('phrase').focus(); }
+    const say = (t) => { $('recvInfo').textContent = t; };
+    try {
+      // Wer statt der Wörter den Link einfügt, kommt auch ans Ziel.
+      let ref = L.parseUrl($('phrase').value);
+      if (!ref) {
+        const r = L.readPhrase($('phrase').value);
+        if (r.error) return say(r.error);
+        $('phrase').value = r.phrase; say('Einen Moment');
+        ref = await L.redeem(r.phrase);
+      }
+      if (ref.id) await openDrop(async () => ref); else join(ref.raw);
+      $('phrase').value = ''; say('');
+    } catch (e) { home(); say(L.explain(e)); $('phrase').focus(); }
   };
   $('redeem').onsubmit = (e) => { e.preventDefault(); redeem(); };
-  $('phrase').oninput = () => { $('recvInfo').textContent = L.parseUrl($('phrase').value.trim()) ? '' : L.phraseHint($('phrase').value); };
+  $('phrase').oninput = () => { $('recvInfo').textContent = L.parseUrl($('phrase').value) ? '' : L.phraseHint($('phrase').value); };
   $('phrase').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); redeem(); } };
 
+  $('toPhrase').onclick = (e) => { e.preventDefault(); home(); $('phrase').focus(); $('phrase').scrollIntoView({ block: 'center' }); };
+
   function fromUrl() {
-    if (!/\/d\/?$/.test(location.pathname) && !L.parseUrl(location.href)) return;
     const p = L.parseUrl(location.href);
+    if (!p && !/\/d\/?$/.test(location.pathname)) return false;
+    // Der Schlüssel verschwindet gleich aus der Adresszeile, damit ihn niemand dort abliest.
+    if (p && !p.id) { history.replaceState(null, '', '/link'); join(p.raw); return true; }
     openDrop(async () => { if (!p) throw Object.assign(new Error('key'), { code: 'key' }); return p; })
       .catch((e) => { $('h-got').textContent = 'Nicht verfügbar'; $('gotInfo').textContent = e.code === 'gone' ? 'Dieser Link ist abgelaufen oder wurde gelöscht.' : L.explain(e); });
+    return true;
   }
   addEventListener('hashchange', fromUrl);
-  fromUrl();
+  if (!fromUrl()) enter(mem.get('linked-raum'));
 })();

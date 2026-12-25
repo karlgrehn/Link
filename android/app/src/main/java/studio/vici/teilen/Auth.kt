@@ -123,6 +123,15 @@ object Auth {
         val key = Api.accountKey(jwt) ?: return false to "Linked-Server nicht erreichbar. Versuche es gleich noch einmal."
         Store.setKey(app, Core.unb64u(key))
         Store.setEmail(app, email)
+        // Sprache aus dem vici-Konto für den Merksatz. Klappt das nicht, gilt der Standort.
+        try {
+            val con = URL("https://vici-studios.vercel.app/rest/rpc/sprache").openConnection() as HttpURLConnection
+            con.requestMethod = "POST"; con.doOutput = true; con.connectTimeout = 8000; con.readTimeout = 8000
+            con.setRequestProperty("Content-Type", "application/json"); con.setRequestProperty("Authorization", "Bearer $jwt")
+            con.outputStream.use { it.write("{}".toByteArray()) }
+            val l = con.inputStream.bufferedReader().use { it.readText() }.trim('"', ' ', '\n')
+            Store.p(app).edit().apply { if (l in Drop.LANGS) putString("konto_sprache", l) else remove("konto_sprache") }.apply()
+        } catch (_: Exception) { }
         try { http("POST", "/sign-out", JSONObject(), mapOf("Cookie" to cookie)) } catch (_: Exception) { }
         return true to "ok"
     }

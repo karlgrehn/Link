@@ -57,7 +57,7 @@ class ReceiveActivity : Activity() {
         val drop = Drop.parseUrl(text) != null
         col.add(Ui.text(this, if (drop) text.replace(Regex(": https://\\S+/link/d#\\S+"), "") else text, 20).apply { setTextIsSelectable(true) }, 24)
         if (drop) {
-            col.add(Ui.flow(this, Ui.pill(this, "Dateien holen", p.text, p.bg) { startActivity(Intent(this, DropActivity::class.java).putExtra("url", text)); finish() }), 24)
+            col.add(Ui.flow(this, Ui.pill(this, "Dateien holen", p.text, p.bg) { Rooms.open(this, text); finish() }), 24)
         } else {
             val acts = Ui.flow(this, Ui.pill(this, "Kopieren", p.text, p.bg) { Ui.copy(this, text) }, Ui.action(this, R.drawable.ic_download, "Speichern", p.text) { Files.save(this, text) })
             Regex("https?://\\S+").find(text)?.value?.let { url ->

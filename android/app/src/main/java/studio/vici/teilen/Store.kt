@@ -26,7 +26,7 @@ object Store {
 
     fun clear(c: Context) {
         cached = null
-        p(c).edit().remove("key").remove("since").remove("items").remove("email").apply()
+        p(c).edit().remove("key").remove("since").remove("items").remove("email").remove("konto_sprache").apply()
     }
 
     fun email(c: Context): String = p(c).getString("email", "") ?: ""

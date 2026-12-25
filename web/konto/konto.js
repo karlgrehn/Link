@@ -22,12 +22,16 @@ const msgOf=r=>{const m=(r.j&&(r.j.message||r.j.error))||'';
  if(r.code===429)return'Zu viele Versuche. Warte kurz.';return'Das hat nicht geklappt ('+r.code+(m?': '+m:'')+').'};
 function show(id){$('#dash').hidden=id!=='dash';$('#tor').hidden=id==='dash';for(const s of['auth','verify','fsec'])$('#'+s).hidden=s!==id}
 function say(id,t){$('#'+id).textContent=t}
+// Linked liest die Sprache im selben Browser aus diesem Eintrag. Es gibt ihn nur, solange man angemeldet ist.
+function merkeSprache(l){try{l===undefined?localStorage.removeItem('vici-sprache'):localStorage.setItem('vici-sprache',JSON.stringify(l||''))}catch(_){}}
+async function ladeSprache(){try{const l=await rpc('sprache');$('#sprache').value=l||'';merkeSprache(l)}catch(_){$('.spr').hidden=true}}
+$('#sprache').onchange=async e=>{const l=e.target.value||null;try{await rpc('set_sprache',{p_sprache:l});merkeSprache(l);say('pmsg','Sprache gespeichert.')}catch(_){say('pmsg','Die Sprache konnte nicht gespeichert werden.')}};
 function paint(m){me=m;$('#rm').hidden=!m.avatar;show('dash');Dash.zeige(m)}
-async function load(){if(!await getJwt()){show('auth');return}
+async function load(){if(!await getJwt()){merkeSprache();show('auth');return}
  try{let m=await rpc('me');
   for(let i=0;i<3&&(!m||!m.email);i++){await new Promise(r=>setTimeout(r,900));await getJwt(true);m=await rpc('me')}
   if(!m||!m.email){show('auth');say('msg','Anmeldung ok, aber das Konto konnte nicht geladen werden. Bitte Seite neu laden.');return}
-  paint(m)}catch(e){console.error(e);show('auth');say('msg','Dein Konto konnte nicht geladen werden. Bitte Seite neu laden.')}}
+  paint(m);ladeSprache()}catch(e){console.error(e);show('auth');say('msg','Dein Konto konnte nicht geladen werden. Bitte Seite neu laden.')}}
 async function afterSignIn(){
  if(!await getJwt(true)){say('msg','Anmeldung ok, aber die Sitzung konnte nicht gestartet werden. Erlaube Cookies für diese Seite.');return}
  say('msg','');await load()}
@@ -59,7 +63,7 @@ $('#forgotform').addEventListener('submit',async e=>{e.preventDefault();
   $('#fotp').value='';const pw=$('#fpw').value;$('#fpw').value='';
   const s=await post('/sign-in/email',{email:mail,password:pw});if(s.ok)await afterSignIn();else{show('auth');say('msg','Passwort gespeichert. Melde dich an.')}}
  catch(_){say('fmsg','Keine Verbindung.')}});
-$('#logout').onclick=async()=>{try{await post('/sign-out',{})}catch(_){}jwt=null;location.reload()};
+$('#logout').onclick=async()=>{try{await post('/sign-out',{})}catch(_){}jwt=null;merkeSprache();location.reload()};
 $('#export').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(me,(k,v)=>k==='avatar'?undefined:v,2)],{type:'application/json'}));a.download='vici-daten.json';a.click();URL.revokeObjectURL(a.href)};
 async function setAvatar(v){try{await rpc('set_avatar',{p_avatar:v});me.avatar=v;paint(me);say('pmsg','')}catch(_){say('pmsg','Das Bild konnte nicht gespeichert werden.')}}
 $('#file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;

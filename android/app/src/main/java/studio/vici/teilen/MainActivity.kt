@@ -29,30 +29,23 @@ class MainActivity : Activity() {
     private var bioUnlocked = false
     private var statusView: TextView? = null
     private var listBox: LinearLayout? = null
-    private var draft = ""
-    private var homeInput: EditText? = null
+    private var paint: (() -> Unit)? = null
     private var email = ""
     private var pw = ""
     private var signup = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Drop.loadWords { assets.open("words.txt") }
+        Drop.loadWords(this)
         // Ohne Konto geht es nach dem ersten Mal direkt auf die Startseite.
         screen = if (signedIn() || Store.seenIntro(this)) Screen.HOME else Screen.LOGIN
-        draft = savedInstanceState?.getString("draft") ?: ""
         connect()
         render()
-        @Suppress("DEPRECATION")
-        savedInstanceState?.getParcelableArrayList<android.net.Uri>("files")?.let { if (it.isNotEmpty()) addFiles(it) }
+        if (intent.clipData != null) screen = Screen.HOME // kommt aus dem Teilen-Menü
     }
 
-    /** Android startet die Seite neu, z. B. beim Wechsel auf Dunkel. Eingaben dürfen dabei nicht verloren gehen. */
-    override fun onSaveInstanceState(out: Bundle) {
-        super.onSaveInstanceState(out)
-        out.putString("draft", (homeInput?.text?.toString() ?: draft).take(100_000))
-        out.putParcelableArrayList("files", ArrayList(files.map { it.first }))
-    }
+    override fun onStart() { super.onStart(); Rooms.get(this).wake() }
+    override fun onStop() { Rooms.pause(this); super.onStop() }
 
     private fun signedIn() = Store.keyBytes(this) != null
 
@@ -80,6 +73,9 @@ class MainActivity : Activity() {
     private fun resumeBody() {
         Bus.visible = true
         Bus.listener = { refresh() }
+        if (screen == Screen.LOGIN && Store.seenIntro(this) && !signedIn() && Rooms.get(this).used) { screen = Screen.HOME; render() }
+        Rooms.listener = { paint?.invoke() }
+        paint?.invoke()
         if (screen == Screen.HOME && signedIn()) SyncService.start(this)
         if (screen == Screen.SETTINGS) render()
         refresh()
@@ -94,21 +90,10 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Kommt man über Kachel oder Kurzbefehl hierher, liegt der Text meist schon in der Zwischenablage. */
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-        val input = homeInput
-        if (!hasFocus || screen != Screen.HOME || input == null || input.text.isNotEmpty() || files.isNotEmpty() || !signedIn()) return
-        try {
-            val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-            val t = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()?.trim().orEmpty()
-            if (t.isNotEmpty() && t.length <= 200_000) { input.setText(t); input.setSelection(t.length) }
-        } catch (e: Exception) { }
-    }
-
     override fun onPause() {
         Bus.visible = false
         Bus.listener = null
+        Rooms.listener = null
         bioUnlocked = false
         super.onPause()
     }
@@ -132,7 +117,7 @@ class MainActivity : Activity() {
     }
 
     private fun render() {
-        statusView = null; listBox = null; homeInput = null; filesBox = null
+        statusView = null; listBox = null; paint = null
         Ui.styleWindow(this, onField = screen == Screen.HOME)
         setContentView(when (screen) {
             Screen.LOGIN -> loginView()
@@ -150,9 +135,9 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == 5 && resultCode == RESULT_OK) {
             val t = data?.getStringExtra("key") ?: ""
-            if (Drop.parseUrl(t) != null) startActivity(Intent(this, DropActivity::class.java).putExtra("url", t)) else pairFromScan(t)
+            if (Drop.parseUrl(t) != null) { Rooms.open(this, t); if (screen == Screen.HOME) render() } else pairFromScan(t)
         }
-        if (requestCode == 8 && resultCode == RESULT_OK && data != null) addFiles(QrActivity.uris(data).ifEmpty { listOfNotNull(data.data) })
+        if (requestCode == 8 && resultCode == RESULT_OK && data != null) addFiles(this, OwnActivity.uris(data).ifEmpty { listOfNotNull(data.data) })
         if (requestCode == 6 && resultCode == RESULT_OK) pairFromScan(data?.getStringExtra("key") ?: "")
     }
 
@@ -270,102 +255,94 @@ class MainActivity : Activity() {
         addView(Ui.text(context, "Linked", 24, bold = true).apply { setTextColor(color); setPadding(Ui.dp(context, 8), 0, 0, 0) }, LinearLayout.LayoutParams(0, -2, 1f))
     }
 
-    private var files = listOf<Pair<Uri, Drop.Source>>()
-    private var filesBox: LinearLayout? = null
-    private var homeInfo: TextView? = null
-
-    private fun addFiles(uris: List<Uri>) {
-        Thread {
-            val add = uris.mapNotNull { u -> try { u to QrActivity.source(this, u) } catch (e: Exception) { null } }
-            runOnUiThread {
-                files = files + add
-                homeInfo?.text = when {
-                    add.size < uris.size -> "Eine Datei ließ sich nicht lesen."
-                    files.size > Drop.MAX_FILES -> Drop.explain(Drop.Fail("too_many"))
-                    files.sumOf { it.second.size } > Drop.MAX_BYTES -> Drop.explain(Drop.Fail("too_big"))
-                    else -> ""
-                }
-                fillFiles()
-            }
-        }.start()
+    private fun line(v: LinearLayout, color: Int, top: Int = 0) {
+        v.add(Ui.divider(this), top)
+        v.getChildAt(v.childCount - 1).apply { setBackgroundColor(color); layoutParams.height = Ui.dp(this@MainActivity, 1) }
     }
+    private fun onChange(e: EditText, run: (String) -> Unit) = e.addTextChangedListener(object : android.text.TextWatcher {
+        override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+        override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+        override fun afterTextChanged(s: android.text.Editable?) = run(s.toString())
+    })
 
-    private fun fillFiles() {
-        val box = filesBox ?: return
-        box.removeAllViews()
-        for (f in files) box.add(Ui.fileRow(this, f.second.name, f.second.size, -1, Ui.iconButton(this, R.drawable.ic_close, "${f.second.name} entfernen", -1) { files = files - f; fillFiles() }))
-    }
-
+    /** Die gemeinsame Sitzung: oben auf der Farbe, was alle sehen und ändern, darunter Satz und Code zum Dazuholen. */
     private fun homeView(): View {
         val p = Ui.palette(this)
         val white = -1
         val (root, top, low) = Ui.fieldPage(this)
+        fun white(t: String, size: Int = 16) = Ui.text(this, t, size).apply { setTextColor(white) }
 
-        // Senden, auf der Farbfläche
         val head = brand(white, white)
         if (signedIn()) head.addView(Ui.iconButton(this, R.drawable.ic_add, "Gerät verbinden", white) { startActivity(Intent(this, PairActivity::class.java)) })
-        val input = Ui.plainField(this, "Text eintippen oder Dateien wählen", white, 0xD9FFFFFF.toInt(), 4)
-        head.addView(Ui.iconButton(this, R.drawable.ic_settings, "Einstellungen", white) { draft = input.text.toString(); screen = Screen.SETTINGS; render() }.also {
+        head.addView(Ui.iconButton(this, R.drawable.ic_settings, "Einstellungen", white) { screen = Screen.SETTINGS; render() }.also {
             (it.layoutParams as? ViewGroup.MarginLayoutParams)?.rightMargin = -Ui.dp(this, 12)
         })
         top.add(head)
-        val st = Ui.text(this, "", 14).apply { setTextColor(white) }
+        val st = white("", 14)
         statusView = st
         if (signedIn()) top.add(st)
-        homeInput = input
-        input.setText(draft)
-        if (!signedIn()) top.add(Ui.text(this, "Leg etwas hinein und tippe auf „Teilen“. Dann siehst du, wie es auf das andere Gerät kommt.", 16).apply { setTextColor(white) }, 16)
+        top.add(white("Was hier steht, sehen alle verbundenen Geräte sofort. Jeder kann es ändern."), 16)
+        val input = Ui.plainField(this, "Text eintippen oder Dateien wählen", white, 0xD9FFFFFF.toInt(), 4)
         top.add(input, 16)
         val fb = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        filesBox = fb
         top.add(fb, 8)
-        fillFiles()
-        val info = Ui.text(this, "", 14).apply { setTextColor(white) }
-        homeInfo = info
-        top.add(info, 8)
-        fun ready(): String? {
-            val t = input.text.toString().trim()
-            if (t.isEmpty() && files.isEmpty()) { info.text = "Tipp etwas ein oder wähle eine Datei."; return null }
-            return t
-        }
-        fun share(own: Boolean) {
-            val t = ready() ?: return
-            if (own && files.isEmpty()) { sendText(t, input, info); return }
-            QrActivity.start(this, t, files.map { it.first }, own)
-            input.setText(""); draft = ""; files = emptyList(); fillFiles(); info.text = ""
-        }
-        val dark = 0xFF141412.toInt()
         val pick = Ui.action(this, R.drawable.ic_attach, "Dateien wählen", white) {
             startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), 8)
         }
-        if (signedIn()) {
-            top.add(Ui.flow(this, pick, Ui.action(this, R.drawable.ic_mic, "Sprechen", white) { startActivity(Intent(this, VoiceActivity::class.java)) }), 8)
-            top.add(Ui.flow(this, Ui.pill(this, "An meine Geräte", white, dark) { share(true) }, Ui.action(this, R.drawable.ic_share, "Teilen", white) { share(false) }), 8)
-        } else top.add(Ui.flow(this, pick, Ui.pill(this, "Teilen", white, dark) { share(false) }), 8)
+        // Einfügen nur auf Knopfdruck: Was in der Zwischenablage liegt, sähen sonst sofort alle Verbundenen.
+        val paste = Ui.action(this, 0, "Einfügen", white) {
+            val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            val t = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()?.trim().orEmpty()
+            if (t.isEmpty()) Toast.makeText(this, "Die Zwischenablage ist leer.", Toast.LENGTH_SHORT).show() else input.append(t)
+        }
+        val copy = Ui.action(this, R.drawable.ic_copy, "Kopieren", white) { Ui.copy(this, Rooms.get(this).state.d) }
+        val open = Ui.action(this, 0, "Link öffnen", white) {
+            webLink(Rooms.get(this).state.d)?.let { u -> try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))) } catch (e: Exception) { } }
+        }
+        top.add(Ui.flow(this, pick, paste, copy, open), 8)
+        val info = white("", 14)
+        if (signedIn()) top.add(Ui.flow(this,
+            Ui.pill(this, "An meine Geräte", white, 0xFF141412.toInt()) { sendOwn(info) },
+            Ui.action(this, R.drawable.ic_mic, "Sprechen", white) { startActivity(Intent(this, VoiceActivity::class.java)) }), 8)
+        top.add(info, 12)
 
-        // Empfangen, auf dem Hintergrund
-        low.add(Ui.text(this, "Abholen", 24, bold = true))
-        low.add(Ui.text(this, "Das andere Gerät zeigt sieben englische Wörter. Tippe sie hier ein oder scanne den Code.", 16, muted = true), 8)
-        val phrase = Ui.plainField(this, "quiet foxes paint golden lamps near rivers", p.text, (p.muted and 0xFFFFFF) or 0xC0000000.toInt(), 1).apply {
+        // Dazuholen
+        low.add(Ui.text(this, "Weiteres Gerät dazuholen", 24, bold = true))
+        low.add(Ui.text(this, "Dort ${Drop.SITE.removePrefix("https://")} öffnen und diese Wörter eingeben:", 16, muted = true), 8)
+        val sentence = Ui.text(this, "", 32, bold = true).apply { setTextIsSelectable(true) }
+        low.add(sentence, 12)
+        val langs = Drop.LANGS.map { l -> l to Ui.action(this, 0, if (l == "de") "Deutsch" else "Englisch", p.muted) { Rooms.setLang(this, l) } }
+        low.add(Ui.flow(this, *langs.map { it.second }.toTypedArray()), 4)
+        low.add(Ui.text(this, "Oder mit einem anderen Handy die Kamera auf den Code halten.", 16), 16)
+        val qr = LinearLayout(this)
+        low.add(qr, 12)
+        low.add(Ui.flow(this, Ui.action(this, R.drawable.ic_share, "Link schicken", p.text) {
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, Rooms.get(this).url), null))
+        }), 8)
+
+        // Dazukommen
+        line(low, p.line, 24)
+        low.add(Ui.text(this, "Zeigt ein anderes Gerät sieben Wörter?", 24, bold = true), 32)
+        low.add(Ui.text(this, "Tippe sie hier ein oder scanne den Code. Dann seht ihr beide dasselbe.", 16, muted = true), 8)
+        val phrase = Ui.plainField(this, "Hier die sieben Wörter", p.text, (p.muted and 0xFFFFFF) or 0xC0000000.toInt(), 1).apply {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            textLocale = java.util.Locale.ENGLISH
         }
         low.add(phrase, 8)
-        low.add(Ui.divider(this)); low.getChildAt(low.childCount - 1).apply { setBackgroundColor(p.muted); layoutParams.height = Ui.dp(this@MainActivity, 1) }
+        line(low, p.muted)
         val err = Ui.text(this, "", 14, muted = true)
         low.add(err, 8)
-        phrase.addTextChangedListener(object : android.text.TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-            override fun afterTextChanged(s: android.text.Editable?) { val t = s.toString(); err.text = if (Drop.parseUrl(t.trim()) != null) "" else Drop.phraseHint(t) }
-        })
+        onChange(phrase) { err.text = if (Drop.parseUrl(it) != null) "" else Drop.phraseHint(it) }
+        fun joined() { phrase.setText(""); err.text = ""; root.scrollTo(0, 0) }
         low.add(Ui.flow(this,
-            Ui.pill(this, "Abholen", p.text, p.bg) {
-                val link = phrase.text.toString().trim()
-                if (Drop.parseUrl(link) != null) { phrase.setText(""); startActivity(Intent(this, DropActivity::class.java).putExtra("url", link)); return@pill }
-                val (ok, why) = Drop.readPhrase(phrase.text.toString())
-                err.text = why ?: ""
-                if (ok != null) { phrase.setText(""); startActivity(Intent(this, DropActivity::class.java).putExtra("phrase", ok)) }
+            Ui.pill(this, "Verbinden", p.text, p.bg) {
+                val t = phrase.text.toString()
+                if (Rooms.open(this, t)) { joined(); return@pill }
+                val (ok, why) = Drop.readPhrase(t)
+                err.text = why ?: "Einen Moment"
+                if (ok != null) Thread {
+                    val (ref, e) = try { Drop.redeem(ok) to null } catch (e: Exception) { null to e }
+                    runOnUiThread { if (ref != null) { Rooms.open(this, ref); joined() } else err.text = Drop.explain(e!!) }
+                }.start()
             },
             Ui.action(this, R.drawable.ic_scan, "Code scannen", p.text) { startActivityForResult(Intent(this, ScanActivity::class.java), 5) }), 8)
 
@@ -375,14 +352,79 @@ class MainActivity : Activity() {
             listBox = box
             low.add(box, 8)
         } else {
-            low.add(Ui.divider(this), 32); low.getChildAt(low.childCount - 1).layoutParams.height = Ui.dp(this, 1)
+            line(low, p.line, 32)
             low.add(Ui.text(this, "Mit Konto landet alles sofort auf deinen eigenen Geräten.", 16, muted = true), 24)
-            low.add(Ui.flow(this, Ui.action(this, R.drawable.ic_devices, "Anmelden", p.accent) { draft = input.text.toString(); screen = Screen.LOGIN; render() }), 4)
+            low.add(Ui.flow(this, Ui.action(this, R.drawable.ic_devices, "Anmelden", p.accent) { screen = Screen.LOGIN; render() }), 4)
         }
+        line(low, p.line, 24)
+        val back = Ui.action(this, 0, "Zur vorigen Sitzung", p.text) { Rooms.back(this) }
+        low.add(Ui.flow(this, Ui.action(this, 0, "Neue Sitzung", p.text) { Rooms.fresh(this); root.scrollTo(0, 0) }, back,
+            Ui.action(this, R.drawable.ic_delete, "Alles löschen", p.text) {
+                android.app.AlertDialog.Builder(this).setTitle("Für alle Geräte löschen?").setMessage("Text, Dateien, Satz und Link sind danach überall weg.")
+                    .setNegativeButton("Abbrechen", null).setPositiveButton("Löschen") { _, _ ->
+                        Rooms.get(this).wipe { e -> if (e == null) { Rooms.fresh(this, "Alles gelöscht. Hier ist eine neue Sitzung."); root.scrollTo(0, 0) } else info.text = Drop.explain(e) }
+                    }.show()
+            }), 12)
+
+        // Zeichnen: läuft bei jeder Änderung, auch von anderen Geräten
+        var applying = false
+        var drawn: Room? = null
+        var rows = ""
+        onChange(input) { if (!applying) Rooms.get(this).let { r -> if (r.loaded) r.setText(it); paint?.invoke() } }
+        paint = {
+            val r = Rooms.get(this)
+            input.isEnabled = r.loaded
+            if (input.text.toString() != r.state.d) {
+                // Nur die geänderte Stelle ersetzen, dann bleibt der Cursor, wo er war.
+                val e = Room.edit(input.text.toString(), r.state.d)
+                applying = true; input.text.replace(e.s, e.e, e.text); applying = false
+            }
+            if (sentence.text.toString() != r.phrase) sentence.text = r.phrase
+            for ((l, v) in langs) v.setTextColor(if (l == Drop.lang(this)) p.accent else p.muted)
+            if (drawn !== r) { drawn = r; rows = ""; qr.removeAllViews(); qr.addView(Ui.qr(this, r.url, 176)) }
+            paste.visibility = if (r.state.d.isEmpty()) View.VISIBLE else View.GONE
+            copy.visibility = if (r.state.d.isEmpty()) View.GONE else View.VISIBLE
+            open.visibility = if (webLink(r.state.d) == null) View.GONE else View.VISIBLE
+            back.visibility = if (Rooms.hasBefore(this)) View.VISIBLE else View.GONE
+            val now = (r.state.f.map { it.i } + r.uploads.map { "+" + it.i }).joinToString()
+            if (now != rows) { rows = now; fillFiles(fb, r) }
+            val size = r.uploads.sumOf { it.src.size }
+            info.text = when {
+                size > 0 || r.uploads.isNotEmpty() -> "Wird hochgeladen, ${(r.uploads.sumOf { (it.done * it.src.size).toDouble() } / maxOf(1L, size) * 100).toInt()} %"
+                r.problem == "net" -> "Keine Verbindung. Dein Text bleibt hier und wird nachgereicht."
+                r.problem != null -> Drop.explain(Drop.Fail(r.problem!!))
+                !r.online -> "Wird verbunden"
+                r.people > 1 -> "${r.people} Geräte verbunden. Änderungen sind sofort überall."
+                Rooms.note.isNotEmpty() -> Rooms.note
+                else -> "Bis jetzt ist nur dieses Gerät verbunden."
+            }
+        }
+        paint?.invoke()
         return root
     }
+    private fun webLink(t: String) = Regex("https?://\\S+").find(t)?.value
 
-    private fun sendText(t: String, input: EditText, info: TextView) {
+    private fun fillFiles(box: LinearLayout, r: Room) {
+        box.removeAllViews()
+        val white = -1
+        fun remove(name: String, i: String) = Ui.iconButton(this, R.drawable.ic_close, "$name entfernen", white) { r.removeFile(i) }
+        for (f in r.state.f) box.add(Ui.fileRow(this, f.n, f.s, white, LinearLayout(this).apply {
+            addView(Files.loadButton(this@MainActivity, f.n, f.m, white, { m -> Toast.makeText(this@MainActivity, m, Toast.LENGTH_LONG).show() }) { o, on -> r.download(f, o, on) })
+            addView(remove(f.n, f.i))
+        }))
+        for (u in r.uploads) box.add(Ui.fileRow(this, u.src.name, u.src.size, white, remove(u.src.name, u.i)))
+    }
+
+    /** Text direkt, Dateien als Link auf diese Sitzung an die eigenen Geräte. */
+    private fun sendOwn(info: TextView) {
+        val r = Rooms.get(this)
+        if (r.state.d.isBlank() && r.state.f.isEmpty()) { info.text = if (r.uploads.isEmpty()) "Tipp etwas ein oder wähle eine Datei." else "Warte, bis alles hochgeladen ist."; return }
+        r.flush()
+        val what = r.state.f.let { if (it.size == 1) it[0].n else "${it.size} Dateien" }
+        sendText(listOf(r.state.d.trim(), if (r.state.f.isEmpty()) "" else "$what: ${r.url}").filter { it.isNotEmpty() }.joinToString("\n"), info)
+    }
+
+    private fun sendText(t: String, info: TextView) {
         val keys = Store.keys(this) ?: return
         val dev = Store.device(this)
         info.text = "Sende"
@@ -393,7 +435,7 @@ class MainActivity : Activity() {
                 Api.send(keys.token, dev, Core.encrypt(keys.aes, plain))
             } catch (e: Exception) { false }
             runOnUiThread {
-                if (ok) { input.setText(""); draft = ""; info.text = "Gesendet" } else info.text = "Senden fehlgeschlagen"
+                info.text = if (ok) "An deine Geräte gesendet" else "Senden fehlgeschlagen"
             }
         }.start()
     }
@@ -414,7 +456,7 @@ class MainActivity : Activity() {
             val p = Ui.palette(this)
             val drop = Drop.parseUrl(it.text) != null
             box.add(Ui.flow(this,
-                if (drop) Ui.action(this, R.drawable.ic_download, "Dateien holen", p.accent) { startActivity(Intent(this, DropActivity::class.java).putExtra("url", it.text)) }
+                if (drop) Ui.action(this, R.drawable.ic_download, "Dateien holen", p.accent) { Rooms.open(this, it.text) }
                 else Ui.action(this, R.drawable.ic_copy, "Kopieren", p.text) { Ui.copy(this, it.text) },
                 Ui.action(this, 0, "Speichern", p.text) { Files.save(this, it.text) }.apply { visibility = if (drop) View.GONE else View.VISIBLE }), 4)
         }
@@ -443,7 +485,7 @@ class MainActivity : Activity() {
         col.add(Ui.text(this, "Empfang", 16, bold = true), 32)
         col.add(toggle("Fenster automatisch öffnen", Store.flag(this, "autoopen", true)) { Store.setFlag(this, "autoopen", it) }, 8)
         col.add(toggle("Empfangenes automatisch kopieren", Store.flag(this, "autocopy", false)) { Store.setFlag(this, "autocopy", it) }, 0)
-        col.add(Ui.text(this, "Alles, was du sendest, liegt höchstens 12 Stunden verschlüsselt auf dem Server.", 12, muted = true), 8)
+        col.add(Ui.text(this, "Alles, was du sendest, liegt höchstens 12 Stunden verschlüsselt auf dem Server. Eine gemeinsame Sitzung bleibt, bis sie 7 Tage niemand benutzt.", 12, muted = true), 8)
 
         col.add(Ui.text(this, "Freigaben", 16, bold = true), 32)
         col.add(Ui.text(this, "Damit sich Linked bei neuen Daten sofort öffnet, braucht die App diese Freigaben.", 16, muted = true), 8)
@@ -568,5 +610,20 @@ class MainActivity : Activity() {
         r.add(Ui.text(this, label, 16), 0, row = true)
         r.addView(Ui.text(this, if (on) "An" else "Aus", 16, bold = on, muted = !on))
         return wrap(r)
+    }
+
+    companion object {
+        /** Legt Dateien in die Sitzung. Name und Größe lesen kann dauern, deshalb nebenher. */
+        fun addFiles(a: Activity, uris: List<Uri>) {
+            val c = a.applicationContext
+            val room = Rooms.get(c)
+            Thread {
+                val add = uris.mapNotNull { u -> try { OwnActivity.source(c, u) } catch (e: Exception) { null } }
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    if (add.size < uris.size) Toast.makeText(c, "Eine Datei ließ sich nicht lesen.", Toast.LENGTH_LONG).show()
+                    if (add.isNotEmpty()) room.addFiles(add)
+                }
+            }.start()
+        }
     }
 }

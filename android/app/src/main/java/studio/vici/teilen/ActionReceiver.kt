@@ -15,7 +15,7 @@ class ActionReceiver : BroadcastReceiver() {
             "link.SAVE" -> Files.save(context, text)
             "link.OPEN" -> {
                 if (Drop.parseUrl(text) != null) {
-                    try { context.startActivity(Intent(context, DropActivity::class.java).putExtra("url", text).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { }
+                    try { Rooms.open(context, text) } catch (e: Exception) { }
                     context.getSystemService(NotificationManager::class.java).cancel(2)
                     return
                 }

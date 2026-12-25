@@ -21,7 +21,8 @@ jobs:
           npx playwright install --with-deps chromium
           node test/e2e.mjs
           node test/web.mjs bilder
-          node ../tools/live.mjs open "$(node ../tools/live.mjs send 'Probe')"
+          # Echter Server: ein Gerät legt an, ein zweites kommt mit dem Satz dazu, danach alles löschen
+          node ../tools/live.mjs selbsttest
       - uses: actions/upload-artifact@v4
         if: always()
         with:
