@@ -56,7 +56,8 @@ for _ in range(20):
     if 'an an an' in netz(): break
     time.sleep(2)
 print('Netz:', netz())
-adb('root', check=False); time.sleep(3); sh('cmd alarm set-timezone Europe/Berlin'); sh('service call alarm 3 s16 Europe/Berlin'); time.sleep(2); print('Zeitzone:', sh('getprop persist.sys.timezone').strip())
+sh('settings put global hide_error_dialogs 1')  # Fenster fremder Apps würden Eingaben abfangen
+print('Zeitzone:', sh('getprop persist.sys.timezone').strip())
 start(); find('Ohne Konto nutzen'); shot('1-start')
 tap('Ohne Konto nutzen'); find('Dateien wählen'); find('Bis jetzt ist nur dieses Gerät verbunden.'); shot('2-sitzung')
 phrase = satz(); oben(); print('Satz sofort da:', phrase); assert re.search('[A-ZÄÖÜ]', phrase), 'nicht deutsch'

@@ -51,7 +51,7 @@ async function open(opt, path = '/link') {
 }
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
-const snap = async (p, n, full) => { if (shots) await p.screenshot({ path: `${shots}/${n}.png`, fullPage: !!full }); };
+const snap = async (p, n, full) => { if (!shots) return; await p.evaluate(() => { const w = document.getElementById('where'); if (w) w.textContent = 'vici-studios.vercel.app/link'; }); await p.screenshot({ path: `${shots}/${n}.png`, fullPage: !!full }); };
 const D = { viewport: { width: 1280, height: 800 } }, M = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true };
 
 const text = (p, id) => p.textContent('#' + id);
