@@ -34,6 +34,8 @@ jobs:
           ram-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -timezone Europe/Berlin
           script: python3 tools/emulator.py
+      - if: always()
+        run: pip install --quiet --break-system-packages pillow && python3 tools/bilder_log.py
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: android-bilder, path: bilder }
