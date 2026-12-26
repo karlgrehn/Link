@@ -3,21 +3,24 @@
 // Aufruf: node tools/words.mjs   (mit --check nur prüfen)
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 const root = new URL('../', import.meta.url);
-const want = { adj: 128, noun: 256, verb: 128, prep: 8 };
+const want = { wer: 128, tut: 128, was: 256, wo: 128 };
 // Dieselbe Umschrift wie fold() in core.js und Phrase.fold in Drop.kt.
 const fold = (s) => s.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');
 const read = (f) => readFileSync(new URL(f, root), 'utf8');
 const src = { en: read('shared/words.txt'), de: read('shared/words-de.txt') };
+// Eine Zeile je Rolle: „wer Der Pirat,Der Bär“. Es zählt das letzte Wort. „klein“ sind Füllwörter, die beim Eintippen egal sind.
+const parse = (text) => Object.fromEntries(text.trim().split('\n').map((l) => { const i = l.indexOf(' '), k = l.slice(0, i); return [k, l.slice(i + 1).split(k === 'klein' ? ' ' : ',')]; }));
+const small = new Set(Object.values(src).flatMap((t) => parse(t).klein));
 const js = ['// Erzeugt von tools/words.mjs, nicht von Hand ändern.\nglobalThis.LINKED_WORDS = {'];
 let bad = false;
 for (const [lang, text] of Object.entries(src)) {
-  const lists = Object.fromEntries(text.trim().split('\n').map((l) => { const [k, ...w] = l.split(' '); return [k, w]; }));
+  const lists = parse(text);
   for (const [k, n] of Object.entries(want)) {
-    const w = (lists[k] || []).map(fold);
+    const w = (lists[k] || []).map((x) => fold(x.split(' ').at(-1)));
     const dup = w.filter((x, i) => w.indexOf(x) !== i);
-    if (w.length !== n || dup.length || w.some((x) => !/^[a-z]+$/.test(x))) { bad = true; console.error(`${lang} ${k}: ${w.length} statt ${n}`, dup); }
+    if (w.length !== n || dup.length || w.some((x) => !/^[a-z]+$/.test(x) || small.has(x)) || (lists[k] || []).some((x) => x.split(' ').slice(0, -1).some((y) => !small.has(fold(y))))) { bad = true; console.error(`${lang} ${k}: ${w.length} statt ${n}`, dup, w.filter((x) => small.has(x))); }
   }
-  js.push(`  ${lang}: {${Object.entries(lists).map(([k, w]) => `\n    ${k}: '${w.join(' ')}'.split(' ')`).join(',')}\n  },`);
+  js.push(`  ${lang}: {${Object.entries(lists).map(([k, w]) => `\n    ${k}: '${w.join(',')}'.split(',')`).join(',')}\n  },`);
 }
 if (bad) process.exit(1);
 js.push('};\n');

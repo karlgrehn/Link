@@ -9,7 +9,7 @@ Text, Links und Dateien von Gerät zu Gerät. Mit Konto automatisch an die eigen
 - `shared/words.txt`  Wörter für den Merksatz. Nach Änderungen `node tools/words.mjs` ausführen.
 
 Teilen ohne Konto: Der Inhalt wird mit einem zufälligen 256-Bit-Schlüssel verschlüsselt (AES-256-GCM). QR-Code und Link tragen
-diesen Schlüssel hinter dem `#`, er erreicht den Server nie. Der Merksatz (7 Wörter, 48 Bit) wird getrennt davon ausgewürfelt. Aus ihm
+diesen Schlüssel hinter dem `#`, er erreicht den Server nie. Der Merksatz (vier Wörter plus Füllwörter, 29 Bit) wird getrennt davon ausgewürfelt. Aus ihm
 entstehen per PBKDF2 ein Fingerabdruck zum Finden und ein Schlüssel, der den eigentlichen Schlüssel einpackt. Der Satz steht in keiner
 Adresse und nicht in der Datenbank. Dateien liegen verschlüsselt im privaten Bucket `drops`, 12 h, höchstens 100 MB.
 

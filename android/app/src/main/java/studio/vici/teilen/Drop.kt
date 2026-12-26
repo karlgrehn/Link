@@ -28,8 +28,9 @@ object Drop {
     const val MAX_FILES = 20
     private const val CHUNK = 1024 * 1024
     private const val TAG = 16
-    private const val ROUNDS = 310_000
-    private val SLOTS = listOf("adj", "noun", "verb", "adj", "noun", "prep", "noun")
+    private const val ROUNDS = 1_000_000
+    private const val OLD_ROUNDS = 310_000
+    private val SLOTS = listOf("wer", "tut", "was", "wo")
     private val rnd = SecureRandom()
 
     class Fail(val code: String, val body: JSONObject = JSONObject()) : IOException(code)
@@ -42,17 +43,25 @@ object Drop {
 
     // ---------- Merksatz, auf Deutsch oder Englisch ----------
     val LANGS = listOf("de", "en")
+    // Ein kleines Bild wie „Der Pirat kitzelt Pinguine im Kino“. Vier Wörter zählen, die Füllwörter sind nur zum Lesen da.
+    private var small = emptySet<String>()
     @Volatile private var words: Map<String, Map<String, List<String>>> = emptyMap()
     fun loadWords(c: Context) {
         if (words.isNotEmpty()) return
         words = mapOf("de" to "words-de.txt", "en" to "words.txt").mapValues { (_, f) ->
-            c.assets.open(f).bufferedReader().readLines().filter { it.isNotBlank() }.associate { l -> l.split(" ").let { it[0] to it.drop(1) } }
+            c.assets.open(f).bufferedReader().readLines().filter { it.isNotBlank() }.associate { l ->
+                val k = l.substringBefore(" ")
+                k to l.substringAfter(" ").split(if (k == "klein") " " else ",")
+            }
         }
+        small = words.values.flatMap { it.getValue("klein") }.toSet()
     }
 
     /** Verglichen und verschlüsselt wird die Umschrift: klein, ä als ae. So ist egal, wie jemand tippt. */
     private fun fold(s: String) = Normalizer.normalize(s, Normalizer.Form.NFC).lowercase(Locale.ROOT).replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("ß", "ss")
-    private fun split(s: String) = fold(s).split(Regex("[^a-z]+")).filter { it.isNotEmpty() }
+    private fun split(s: String) = Normalizer.normalize(s, Normalizer.Form.NFC).split(Regex("[^\\p{L}]+")).filter { it.isNotEmpty() }
+    private fun big(s: String) = split(s).filter { fold(it) !in small }
+    private fun key(entry: String) = fold(entry.substringAfterLast(" "))
 
     fun makePhrase(lang: String): String = SLOTS.joinToString(" ") { k -> words.getValue(lang).getValue(k).let { it[rnd.nextInt(it.size)] } }
 
@@ -76,38 +85,46 @@ object Drop {
 
     private fun findWord(lang: String, slot: String, w: String): String? {
         val list = words.getValue(lang).getValue(slot)
-        return list.firstOrNull { fold(it) == w } ?: list.filter { near(fold(it), w) }.singleOrNull()
+        return list.firstOrNull { key(it) == w } ?: list.filter { near(key(it), w) }.singleOrNull()
     }
-    /** Ordnet eine Eingabe der Sprache zu, in der mehr Wörter passen. */
+    /** Ordnet eine Eingabe der Sprache zu, in der mehr Wörter passen. Genau getroffen zählt mehr als fast getroffen. */
     private fun match(w: List<String>): List<String?> =
-        LANGS.map { l -> w.take(SLOTS.size).mapIndexed { i, x -> findWord(l, SLOTS[i], x) } }.maxByOrNull { f -> f.count { it != null } }!!
-    private fun wrong(i: Int, input: String) =
-        "Wort ${i + 1} stimmt nicht: „${input.split(Regex("[^\\p{L}]+")).filter { it.isNotEmpty() }.getOrElse(i) { "" }}“. Schau noch einmal auf das andere Gerät."
+        LANGS.map { l -> w.take(SLOTS.size).mapIndexed { i, x -> findWord(l, SLOTS[i], fold(x)) } }
+            .maxByOrNull { f -> f.withIndex().sumOf { (i, x) -> (if (x == null) 0 else if (key(x) == fold(w[i])) 2 else 1).toInt() } }!!
+    private fun wrong(w: String) = "„$w“ passt nicht. Schau noch einmal auf das andere Gerät."
+    private const val TOO_MANY = "Das ist zu viel. Ein Satz sieht so aus: Der Pirat kitzelt Pinguine im Kino."
+    private fun newPhrase(input: String): String? = big(input).takeIf { it.size == SLOTS.size }?.let { match(it) }?.takeIf { null !in it }?.joinToString(" ")
+    /** Zum Anzeigen: der Ort am Ende („in der Küche“) wird nie umgebrochen. */
+    fun showPhrase(p: String) = p.split(" ").let { w -> (w.take(4) + w.drop(4).joinToString("\u00a0")).joinToString(" ").trim() }
+    fun isPhrase(p: String) = newPhrase(p) != null
+    private val ARTICLES = setOf("der", "die", "das", "the") // kamen in den alten Sätzen nie vor
+    /** Bis Dezember 2026 hatten Sätze sieben freie Wörter. Zum Verbinden gelten sie weiter, bis ihre Sitzung endet. */
+    private fun oldPhrase(input: String) = split(input).map { fold(it) }.takeIf { w -> w.size == 7 && w.all { x -> x !in ARTICLES && x.all { it in 'a'..'z' } } }?.joinToString(" ")
 
     /** (Satz, null) wenn gültig, sonst (null, Erklärung). */
     fun readPhrase(input: String): Pair<String?, String?> {
-        val w = split(input)
-        if (w.size != SLOTS.size) return null to "Es müssen genau ${SLOTS.size} Wörter sein. Bei dir sind es ${w.size}."
-        val found = match(w)
-        val bad = found.indexOf(null)
-        return if (bad >= 0) null to wrong(bad, input) else found.joinToString(" ") to null
+        (newPhrase(input) ?: oldPhrase(input))?.let { return it to null }
+        val w = big(input)
+        val bad = match(w).indexOf(null)
+        return null to if (bad >= 0) wrong(w[bad]) else if (w.size > SLOTS.size) TOO_MANY else "Der Satz ist noch nicht fertig. Er sagt: wer, tut, was, wo."
     }
 
-    /** Hilfe schon beim Tippen: das erste falsche Wort oder wie viele noch fehlen. */
+    /** Hilfe schon beim Tippen: das erste falsche Wort oder was noch fehlt. */
     fun phraseHint(input: String): String {
-        val w = split(input)
-        if (w.isEmpty()) return ""
-        if (w.size > SLOTS.size) return "Das sind zu viele Wörter. Es müssen genau ${SLOTS.size} sein."
+        val w = big(input)
+        if (w.isEmpty() || (oldPhrase(input) != null && !isPhrase(input))) return ""
         val found = match(w)
-        val ended = fold(input).last() !in 'a'..'z'
+        val ended = !input.last().isLetter()
         val bad = found.indices.firstOrNull { found[it] == null && (it < w.size - 1 || ended) }
-        if (bad != null) return wrong(bad, input)
-        return when (val left = SLOTS.size - found.count { it != null }) { 0 -> "Alle Wörter passen."; 1 -> "Noch ein Wort."; else -> "Noch $left Wörter." }
+        if (bad != null) return wrong(w[bad])
+        if (w.size > SLOTS.size) return TOO_MANY
+        return listOf("Wer macht etwas?", "Und was passiert?", "Womit oder mit wem?", "Und wo?", "Der Satz passt.")[found.count { it != null }]
     }
 
     /** (Fingerabdruck für den Server, Schlüssel zum Einpacken) */
     fun phraseKeys(phrase: String): Pair<String, ByteArray> {
-        val spec = PBEKeySpec(fold(phrase).toCharArray(), "linked-satz-v1".toByteArray(), ROUNDS, 256)
+        val spec = if (isPhrase(phrase)) PBEKeySpec(big(phrase).joinToString(" ") { fold(it) }.toCharArray(), "linked-satz-v2".toByteArray(), ROUNDS, 256)
+            else PBEKeySpec(fold(phrase).toCharArray(), "linked-satz-v1".toByteArray(), OLD_ROUNDS, 256)
         val base = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
         return Core.b64u(Core.hmac(base, "lookup".toByteArray())) to Core.hmac(base, "wrap".toByteArray())
     }

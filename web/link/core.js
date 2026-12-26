@@ -7,8 +7,9 @@
   const TAG = 16;
   const MAX_BYTES = 100_000_000;
   const MAX_FILES = 20;
-  const ROUNDS = 310_000;
-  const SLOTS = ['adj', 'noun', 'verb', 'adj', 'noun', 'prep', 'noun'];
+  const ROUNDS = 1_000_000;
+  const OLD_ROUNDS = 310_000;
+  const SLOTS = ['wer', 'tut', 'was', 'wo'];
   const te = new TextEncoder(), td = new TextDecoder();
   const subtle = crypto.subtle;
 
@@ -18,11 +19,13 @@
   };
   class LinkedError extends Error { constructor(code) { super(code); this.code = code; } }
 
-  // ---------- Merksatz: 7 + 8 + 7 + 7 + 8 + 3 + 8 = 48 Bit Zufall, gelesen wie ein Satz, auf Deutsch oder Englisch ----------
+  // ---------- Merksatz: ein kleines Bild wie „Der Pirat kitzelt Pinguine im Kino“ ----------
+  // Vier Wörter zählen: wer, tut, was, wo. 7 + 7 + 8 + 7 = 29 Bit Zufall. Der, die, im, auf und so weiter sind nur zum Lesen da und dürfen fehlen.
   // Verglichen und verschlüsselt wird die Umschrift: klein, ä als ae. So ist egal, wie jemand tippt.
   const fold = (s) => String(s).normalize('NFC').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');
   const LANGS = Object.keys(LINKED_WORDS);
-  const folded = Object.fromEntries(LANGS.map((l) => [l, Object.fromEntries(Object.entries(LINKED_WORDS[l]).map(([k, w]) => [k, w.map(fold)]))]));
+  const SMALL = new Set(LANGS.flatMap((l) => LINKED_WORDS[l].klein));
+  const folded = Object.fromEntries(LANGS.map((l) => [l, Object.fromEntries(SLOTS.map((k) => [k, LINKED_WORDS[l][k].map((x) => fold(x.split(' ').at(-1)))]))]));
   function makePhrase(lang = 'en') {
     const r = crypto.getRandomValues(new Uint16Array(SLOTS.length)), words = LINKED_WORDS[lang];
     // Alle Listen haben eine Zweierpotenz als Länge, der Rest ist deshalb gleichverteilt.
@@ -51,30 +54,41 @@
   }
   // Ordnet eine Eingabe der Sprache zu, in der mehr Wörter passen.
   function match(words) {
-    const all = LANGS.map((lang) => ({ lang, found: words.slice(0, SLOTS.length).map((w, i) => findWord(lang, SLOTS[i], w)) }));
-    const score = (x) => x.found.filter(Boolean).length;
+    const all = LANGS.map((lang) => ({ lang, found: words.slice(0, SLOTS.length).map((x, i) => findWord(lang, SLOTS[i], fold(x))) }));
+    // Genau getroffen zählt mehr als fast getroffen: „interviewt“ und „interviews“ liegen nah beieinander.
+    const score = (x) => x.found.reduce((n, f, i) => n + (!f ? 0 : fold(f.split(' ').at(-1)) === fold(words[i]) ? 2 : 1), 0);
     return all.reduce((best, x) => (score(x) > score(best) ? x : best));
   }
-  const split = (input) => fold(input).split(/[^a-z]+/).filter(Boolean);
-  const wrong = (i, input) => `Wort ${i + 1} stimmt nicht: „${String(input).split(/[^\p{L}]+/u).filter(Boolean)[i]}“. Schau noch einmal auf das andere Gerät.`;
+  const split = (input) => String(input).normalize('NFC').split(/[^\p{L}]+/u).filter(Boolean);
+  const big = (input) => split(input).filter((w) => !SMALL.has(fold(w)));
+  const wrong = (w) => `„${w}“ passt nicht. Schau noch einmal auf das andere Gerät.`;
+  const TOO_MANY = 'Das ist zu viel. Ein Satz sieht so aus: Der Pirat kitzelt Pinguine im Kino.';
+  /** Bis Dezember 2026 hatten Sätze sieben freie Wörter. Zum Verbinden gelten sie weiter, bis ihre Sitzung endet. */
+  const oldPhrase = (input) => { const w = split(input); return w.length === 7 && w.every((x) => /^(?!(der|die|das|the)$)[a-z]+$/.test(fold(x))) ? w.map(fold).join(' ') : null; };
   // Prüft eine Eingabe. { phrase, lang } wenn gültig, sonst { error }.
   function readPhrase(input) {
-    const words = split(input);
-    if (words.length !== SLOTS.length) return { error: `Es müssen genau ${SLOTS.length} Wörter sein. Bei dir sind es ${words.length}.` };
-    const { lang, found } = match(words), bad = found.indexOf(null);
-    return bad >= 0 ? { error: wrong(bad, input) } : { phrase: found.join(' '), lang };
+    const words = big(input), { lang, found } = match(words);
+    if (words.length === SLOTS.length && found.every(Boolean)) return { phrase: found.join(' '), lang };
+    const old = oldPhrase(input);
+    if (old) return { phrase: old, lang: null };
+    const bad = found.indexOf(null);
+    if (bad >= 0) return { error: wrong(words[bad]) };
+    return { error: words.length > SLOTS.length ? TOO_MANY : 'Der Satz ist noch nicht fertig. Er sagt: wer, tut, was, wo.' };
   }
+  /** Zum Anzeigen: der Ort am Ende („in der Küche“) wird nie umgebrochen. */
+  const showPhrase = (p) => { const w = p.split(' '); return [...w.slice(0, 4), w.slice(4).join('\u00a0')].join(' ').trim(); };
+  const isPhrase = (p) => typeof p === 'string' && !!readPhrase(p).lang;
 
-  /** Hilfe schon beim Tippen: das erste falsche Wort oder wie viele noch fehlen. */
+  /** Hilfe schon beim Tippen: das erste falsche Wort oder was noch fehlt. */
   function phraseHint(input) {
-    const words = split(input);
+    const words = big(input);
     if (!words.length) return '';
-    if (words.length > SLOTS.length) return `Das sind zu viele Wörter. Es müssen genau ${SLOTS.length} sein.`;
-    const { found } = match(words), ended = /[^a-z]$/.test(fold(input));
+    if (oldPhrase(input) && !readPhrase(input).lang) return '';
+    const { found } = match(words), ended = /[^\p{L}]$/u.test(String(input));
     const bad = found.findIndex((w, i) => !w && (i < words.length - 1 || ended));
-    if (bad >= 0) return wrong(bad, input);
-    const left = SLOTS.length - found.filter(Boolean).length;
-    return left === 0 ? 'Alle Wörter passen.' : left === 1 ? 'Noch ein Wort.' : `Noch ${left} Wörter.`;
+    if (bad >= 0) return wrong(words[bad]);
+    if (words.length > SLOTS.length) return TOO_MANY;
+    return ['Wer macht etwas?', 'Und was passiert?', 'Womit oder mit wem?', 'Und wo?', 'Der Satz passt.'][found.filter(Boolean).length];
   }
 
   async function hmac(key, text) {
@@ -84,8 +98,9 @@
   const aesKey = (raw) => subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
 
   async function phraseKeys(phrase) {
-    const k = await subtle.importKey('raw', te.encode(fold(phrase)), 'PBKDF2', false, ['deriveBits']);
-    const base = new Uint8Array(await subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: te.encode('linked-satz-v1'), iterations: ROUNDS }, k, 256));
+    const neu = isPhrase(phrase);
+    const k = await subtle.importKey('raw', te.encode(neu ? big(phrase).map(fold).join(' ') : fold(phrase)), 'PBKDF2', false, ['deriveBits']);
+    const base = new Uint8Array(await subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: te.encode(neu ? 'linked-satz-v2' : 'linked-satz-v1'), iterations: neu ? ROUNDS : OLD_ROUNDS }, k, 256));
     return { lookup: b64u.enc(await hmac(base, 'lookup')), wrap: await hmac(base, 'wrap') };
   }
 
@@ -260,7 +275,7 @@
   const readState = (o) => ({
     d: String(o.d || ''),
     f: (Array.isArray(o.f) ? o.f : []).map((f) => ({ i: String(f.i), n: String(f.n).replace(/[\\/\u0000-\u001f]/g, '_') || 'Datei', s: Number(f.s), m: String(f.m) })),
-    p: Object.fromEntries(Object.entries(o.p || {}).filter(([l, p]) => LANGS.includes(l) && typeof p === 'string')),
+    p: Object.fromEntries(Object.entries(o.p || {}).filter(([l, p]) => LANGS.includes(l) && isPhrase(p))),
   });
   const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
@@ -271,7 +286,7 @@
       this.raw = key || crypto.getRandomValues(new Uint8Array(32));
       this.key = b64u.enc(this.raw);
       this.lang = lang; this.onChange = onChange; this.onGone = onGone;
-      this.state = { d: '', f: [], p: this.fresh ? { [lang]: makePhrase(lang) } : { ...phrases } };
+      this.state = { d: '', f: [], p: this.fresh ? { [lang]: makePhrase(lang) } : Object.fromEntries(Object.entries(phrases).filter(([, p]) => isPhrase(p))) };
       this.base = { d: '', f: [], p: {} };
       this.rev = 0; this.heard = Date.now(); this.people = 1; this.online = false; this.loaded = this.fresh; this.problem = null;
       this.uploads = []; this.dirty = false; this.stopped = false;
@@ -466,5 +481,5 @@
   };
   const explain = (e) => messages[e && (e.code || e)] || 'Das hat nicht geklappt. Versuch es noch einmal.';
 
-  globalThis.Linked = { Room, pickLang, mergeText, moveCaret, unkey: b64u.dec, makePhrase, readPhrase, phraseHint, phraseKeys, send, remove, parseUrl, redeem, open, download, explain, sealedSize, MAX_BYTES, MAX_FILES };
+  globalThis.Linked = { Room, showPhrase, pickLang, mergeText, moveCaret, unkey: b64u.dec, makePhrase, readPhrase, phraseHint, phraseKeys, send, remove, parseUrl, redeem, open, download, explain, sealedSize, MAX_BYTES, MAX_FILES };
 })();

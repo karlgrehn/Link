@@ -146,7 +146,7 @@ const big = new Uint8Array(2 * 1024 * 1024 + 77).map((_, i) => i * 31);
 const files = [new File([big], 'a/b ü.bin'), new File([], 'leer.txt', { type: 'text/plain' }), new File([big.slice(0, 1024 * 1024)], 'genau.html', { type: 'text/html' })];
 let last = 0;
 const sent = await L.send({ text: 'dazu', files, origin: 'https://x', onProgress: (p) => { last = p; } });
-ok(sent.phrase.split(' ').length === 7 && last === 1, 'gesendet: ' + sent.phrase);
+ok(/^The \S+ \S+ \S+ (at|in|on)( \S+)? \S+$/.test(sent.phrase) && last === 1, 'gesendet: ' + sent.phrase);
 ok(!sent.phrase.split(' ').some((w) => w.length > 3 && sent.url.toLowerCase().includes(w)), 'Merksatz steht nicht in der Adresse');
 const got = await L.open(await L.redeem(L.readPhrase('  ' + sent.phrase.toUpperCase().replace(/ /g, ', ') + '. ').phrase));
 ok(got.text === 'dazu' && got.files.length === 3 && got.files[0].name === 'a_b ü.bin', 'über Merksatz geöffnet');
@@ -161,14 +161,28 @@ ok(await L.download(viaUrl.files[0]).then(() => false, (e) => e.code === 'key'),
 const row = JSON.stringify((await db.query('select * from phrases')).rows) + JSON.stringify((await db.query('select * from drops')).rows);
 ok(!sent.phrase.split(' ').filter((w) => w.length > 4).some((w) => row.includes(w)), 'Datenbank kennt den Satz nicht');
 const satz = L.makePhrase('de');
-ok(satz.split(' ').length === 7 && L.readPhrase(satz).phrase === satz && L.readPhrase(satz).lang === 'de', 'deutscher Satz: ' + satz);
-ok(L.readPhrase('MUTIGE fuechse malen Goldene lampen fuer flüsse').phrase === 'mutige Füchse malen goldene Lampen für Flüsse', 'Umlaute auch als ae, oe, ue');
-ok(L.readPhrase('mutige Fuchse malen goldene Lampn für Flüsse').phrase === 'mutige Füchse malen goldene Lampen für Flüsse' && L.readPhrase('mutige Füchse blubb goldene Lampen für Flüsse').error.includes('Wort 3'), 'deutsche Tippfehler');
-ok((await L.phraseKeys('mutige Füchse')).lookup === (await L.phraseKeys('mutige fuechse')).lookup, 'gleicher Fingerabdruck für jede Schreibweise');
+ok( L.readPhrase(satz).phrase === satz && L.readPhrase(satz).lang === 'de', 'deutscher Satz: ' + satz);
+ok(L.readPhrase('DER baer kitzelt Kaese in der kueche').phrase === 'Der Bär kitzelt Käse in der Küche' && L.readPhrase('bär kitzelt käse küche').phrase === 'Der Bär kitzelt Käse in der Küche', 'Umlaute auch als ae, oe, ue, kleine Wörter dürfen fehlen');
+ok(L.readPhrase('Der Pirat kizelt Pingiune im Kino').phrase === 'Der Pirat kitzelt Pinguine im Kino' && L.readPhrase('Der Pirat blubb Pinguine im Kino').error.includes('„blubb“'), 'deutsche Tippfehler');
+ok((await L.phraseKeys('Der Bär kitzelt Käse in der Küche')).lookup === (await L.phraseKeys('baer kitzelt kaese kueche')).lookup, 'gleicher Fingerabdruck für jede Schreibweise');
+{ // jeder Satz führt zu sich selbst zurück, auch wenn sich die Sprachen ähneln
+  let bad = 0;
+  for (let i = 0; i < 5000; i++) for (const l of ['de', 'en']) { const p = L.makePhrase(l), r = L.readPhrase(p); if (r.phrase !== p || r.lang !== l) bad++; }
+  ok(bad === 0, 'jeder Satz wird eindeutig erkannt');
+}
+{ // Sätze von vor dem 26.12.2026: sieben Wörter, alter Fingerabdruck
+  const r = L.readPhrase('mutige Füchse malen goldene Lampen für Flüsse');
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode('mutige fuechse malen goldene lampen fuer fluesse'), 'PBKDF2', false, ['deriveBits']);
+  const base = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode('linked-satz-v1'), iterations: 310_000 }, k, 256);
+  const h = await crypto.subtle.sign('HMAC', await crypto.subtle.importKey('raw', base, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']), new TextEncoder().encode('lookup'));
+  ok((await L.phraseKeys(r.phrase)).lookup === Buffer.from(h).toString('base64url'), 'alte Sätze gelten weiter');
+  const alt = new L.Room({ key: new Uint8Array(32), phrases: { de: 'mutige Füchse malen goldene Lampen für Flüsse' }, lang: 'de' }); alt.stop();
+  ok(alt.phrase === '', 'alter Satz wird nicht mehr gezeigt');
+}
 ok(L.pickLang({ chosen: 'en', account: 'de' }) === 'en' && L.pickLang({ account: 'en', zone: 'Europe/Berlin' }) === 'en' && L.pickLang({ zone: 'Europe/Vienna', browser: 'en-US' }) === 'de' && L.pickLang({ zone: 'America/New_York', browser: 'en-US' }) === 'en', 'Sprache: Wahl, Konto, Standort');
 const w0 = sent.phrase.split(' ');
-ok(L.readPhrase(w0.slice(1).join(' ')).error && L.readPhrase(w0.with(1, 'xxxxxx').join(' ')).error, 'falscher Satz wird erklärt');
-ok(L.readPhrase('quiet foxs paint golden lapms near rivers').phrase === 'quiet foxes paint golden lamps near rivers', 'Tippfehler werden korrigiert');
+ok(L.readPhrase(w0.slice(0, 3).join(' ')).error && L.readPhrase(w0.with(1, 'xxxxxx').join(' ')).error, 'falscher Satz wird erklärt');
+ok(L.readPhrase('the pirate tikles penguinz at the cinema').phrase === 'The pirate tickles penguins at the cinema', 'Tippfehler werden korrigiert');
 ok(await L.redeem(L.makePhrase()).then(() => false, (e) => e.code === 'gone'), 'erfundener Satz findet nichts');
 ok(await L.remove({ id: sent.id, del: 'A'.repeat(24) }).then(() => false, (e) => e.code === 'gone'), 'fremdes Löschen verweigert');
 await L.remove(sent);
@@ -185,7 +199,7 @@ ok(L.mergeText('ab cd', 'ab X cd', 'ab cd Y') === 'ab X cd Y' && L.mergeText('a'
 ok(L.moveCaret('abc', 'Xabc', 1) === 2 && L.moveCaret('abc', 'abcX', 1) === 1, 'Cursor wandert mit');
 let weg = 0;
 const r1 = new L.Room({ lang: 'de' });
-ok(r1.phrase.split(' ').length === 7 && r1.url('https://x').length <= 60, 'Satz und Link sofort da: ' + r1.phrase);
+ok(L.readPhrase(r1.phrase).lang && r1.url('https://x').length <= 60, 'Satz und Link sofort da: ' + r1.phrase);
 r1.setText('Milch');
 await r1.ready;
 const ref = await L.redeem(r1.phrase);
@@ -205,7 +219,7 @@ ok(await bis(() => r2.state.f.length === 1) && s3.objects.size === 1, 'Datei ent
 await r1.addFiles([new File([new Uint8Array(1)], 'x')].concat(Array.from({ length: 20 }, () => new File(['x'], 'y'))));
 ok(r1.problem === 'too_many' && r1.state.f.length === 1, 'höchstens 20 Dateien');
 const raw3 = JSON.stringify((await db.query('select * from rooms')).rows) + JSON.stringify((await db.query('select * from room_phrases')).rows);
-ok(!raw3.includes('Milch') && !raw3.includes(r1.phrase.split(' ')[1]) && !raw3.includes(r1.tok), 'Server kennt weder Text noch Satz noch Zugang');
+ok(!raw3.includes('Milch') && !raw3.includes(r1.phrase) && !raw3.includes(r1.tok), 'Server kennt weder Text noch Satz noch Zugang');
 rd = await fetch(BASE + '/v1/room/' + r1.id, { headers: { Authorization: 'Bearer ' + 'A'.repeat(43) } });
 ok(rd.status === 404, 'ohne Schlüssel kein Zugriff');
 // Änderung durch eine andere Serverinstanz: nur die Datenbank weiß davon

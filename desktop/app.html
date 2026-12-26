@@ -163,15 +163,15 @@ dialog .text{white-space:pre-wrap;word-break:break-word;max-height:50vh;overflow
       <div class="row"><button id="fileBtn">Dateien wählen</button><button id="roomCopy">Text kopieren</button><input id="fileIn" type="file" multiple hidden></div>
       <p id="roomInfo" role="status"></p></div>
     <h2>Weiteres Gerät dazuholen</h2>
-    <p class="muted">Dort vici-studios.vercel.app/link öffnen und diese Wörter eingeben:</p>
+    <p class="muted">Dort vici-studios.vercel.app/link öffnen und diesen Satz eingeben:</p>
     <p id="sentence" class="sentence"></p>
     <div class="row lang"><button data-lang="de">Deutsch</button><button data-lang="en">Englisch</button></div>
     <p>Oder mit dem Handy die Kamera auf den Code halten.</p>
     <div id="qrImg" class="qr"></div>
     <button id="qrCopy">Link kopieren</button>
-    <div class="point" style="gap:12px"><h2>Zeigt ein anderes Gerät sieben Wörter?</h2>
+    <div class="point" style="gap:12px"><h2>Zeigt ein anderes Gerät einen Satz?</h2>
       <p class="muted">Tippe sie hier ein, dann seht ihr beide dasselbe.</p>
-      <textarea id="words" rows="2" style="min-height:0" placeholder="Hier die sieben Wörter" aria-label="Sieben Wörter" spellcheck="false"></textarea>
+      <textarea id="words" rows="2" style="min-height:0" placeholder="Hier den Satz eintippen" aria-label="Satz" spellcheck="false"></textarea>
       <p id="wordsInfo" class="small" role="status"></p>
       <button id="wordsGo" class="primary" style="align-self:flex-start">Verbinden</button></div>
     <div class="point"><div class="row"><button id="roomFresh">Neue Sitzung</button><button id="roomPrev">Zur vorigen Sitzung</button><button id="roomWipe">Alles löschen</button></div></div>
@@ -612,7 +612,7 @@ function drawRoom(r) {
     if (document.activeElement === t) t.setSelectionRange(...at);
     t.scrollTop = top;
   }
-  if ($('sentence').textContent !== r.phrase) $('sentence').textContent = r.phrase;
+  { const s = Linked.showPhrase(r.phrase); if ($('sentence').textContent !== s) $('sentence').textContent = s; }
   for (const b of document.querySelectorAll('[data-lang]')) b.setAttribute('aria-pressed', b.dataset.lang === lang());
   $('roomCopy').classList.toggle('hidden', !r.state.d);
   const prev = mem.get('raum.vorher'); $('roomPrev').classList.toggle('hidden', !prev || prev.k === r.key);

@@ -13,7 +13,7 @@ def nodes():
         try: return list(ET.fromstring(adb('exec-out', 'cat', '/sdcard/u.xml')).iter('node'))
         except Exception: time.sleep(1)
     return []
-def label(n): return n.get('text') or n.get('content-desc') or ''
+def label(n): return (n.get('text') or n.get('content-desc') or '').replace('\u00a0', ' ')
 def find(t, wait=30, exact=True, button=False):
     end = time.time() + wait
     while time.time() < end:
@@ -33,7 +33,7 @@ def node(*a): return subprocess.run(['node', 'tools/live.mjs', *a], check=True, 
 def start(): sh(f'am start -W -n {APP}/studio.vici.teilen.MainActivity'); time.sleep(2)
 
 adb('install', '-r', 'android/app/build/outputs/apk/release/app-release.apk')
-SATZ = r'^[A-Za-zÄÖÜäöüß]+( [A-Za-zÄÖÜäöüß]+){6}$'
+SATZ = r'^(Der|Die|Das|The) [A-ZÄÖÜa-zäöüß]+( [A-Za-zÄÖÜäöüß]+){3,5}$'
 def satz():  # steht unter der Farbfläche, je nach Inhalt erst nach dem Blättern
     for _ in range(6):
         for n in nodes():
@@ -63,7 +63,7 @@ sh('settings put global hide_error_dialogs 1')  # Fenster fremder Apps würden E
 print('Zeitzone:', sh('getprop persist.sys.timezone').strip())
 start(); find('Ohne Konto nutzen'); shot('1-start')
 tap('Ohne Konto nutzen'); find('Dateien wählen'); find('Bis jetzt ist nur dieses Gerät verbunden.'); shot('2-sitzung')
-phrase = satz(); oben(); print('Satz sofort da:', phrase); assert re.search('[A-ZÄÖÜ]', phrase), 'nicht deutsch'
+phrase = satz(); oben(); print('Satz sofort da:', phrase); assert re.match('D(er|ie|as) ', phrase), 'nicht deutsch'
 # Das Web kommt dazu, bevor etwas eingegeben ist, und tippt live mit
 web = subprocess.Popen(['node', 'tools/live.mjs', 'live', phrase], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
 def webline():
@@ -84,7 +84,7 @@ got = adb('exec-out', 'cat', '/sdcard/Download/Test-Datei.bin'); assert got == b
 # App beenden und wieder öffnen: dieselbe Sitzung
 sh(f'am force-stop {APP}'); webdo('vorn Neu ')
 start(); find('Neu Web: Hallo vom Handy'); assert satz() == phrase; print('Sitzung bleibt'); oben()
-press(unten('Englisch')); time.sleep(2); en = satz(); print('Englisch:', en); assert en == en.lower(); shot('5-satz-und-code')
+press(unten('Englisch')); time.sleep(2); en = satz(); print('Englisch:', en); assert en.startswith('The '); shot('5-satz-und-code')
 press(unten('Deutsch')); time.sleep(1); assert satz() == phrase
 # Teilen-Menü: fragt bei laufender Sitzung nach dem Ziel
 uri = re.search(r'_id=(\d+)', sh('content query --uri content://media/external/downloads --projection _id')).group(1)
@@ -96,12 +96,12 @@ webdo('ende'); web.wait(10)
 other = subprocess.Popen(['node', 'tools/live.mjs', 'neu', 'Vom Web ans Handy'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
 w = other.stdout.readline().strip(); print('Satz vom Web:', w)
 fold = w.lower().translate(str.maketrans({'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss'}))
-press(unten('Hier die sieben Wörter')); sh("input text '%s'" % fold.replace(' ', '%s')); sh('input keyevent 4'); time.sleep(1)
-unten('Alle Wörter passen.'); shot('7-woerter'); press(unten('Verbinden')); find('Vom Web ans Handy'); print('Handy tritt bei')
+press(unten('Hier den Satz eintippen')); sh("input text '%s'" % fold.replace(' ', '%s')); sh('input keyevent 4'); time.sleep(1)
+unten('Der Satz passt.'); shot('7-woerter'); press(unten('Verbinden')); find('Vom Web ans Handy'); print('Handy tritt bei')
 press(unten('Zur vorigen Sitzung')); find('Neu Web: Hallo vom Handy')
 other.stdin.write('ende\n'); other.stdin.flush(); other.wait(10)
 # Alte Links einzelner Sendungen
-url = node('send', 'Alter Link'); press(unten('Hier die sieben Wörter')); sh("input text '%s'" % url); sh('input keyevent 4'); time.sleep(1)
+url = node('send', 'Alter Link'); press(unten('Hier den Satz eintippen')); sh("input text '%s'" % url); sh('input keyevent 4'); time.sleep(1)
 press(unten('Verbinden')); find('Alter Link'); shot('8-einzelne-sendung'); tap('Zurück')
 oben()
 start(); tap('Einstellungen'); find('Update'); shot('9-einstellungen')

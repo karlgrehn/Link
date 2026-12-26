@@ -308,7 +308,7 @@ class MainActivity : Activity() {
 
         // Dazuholen
         low.add(Ui.text(this, "Weiteres Gerät dazuholen", 24, bold = true))
-        low.add(Ui.text(this, "Dort ${Drop.SITE.removePrefix("https://")} öffnen und diese Wörter eingeben:", 16, muted = true), 8)
+        low.add(Ui.text(this, "Dort ${Drop.SITE.removePrefix("https://")} öffnen und diesen Satz eingeben:", 16, muted = true), 8)
         val sentence = Ui.text(this, "", 32, bold = true).apply { setTextIsSelectable(true) }
         low.add(sentence, 12)
         val langs = Drop.LANGS.map { l -> l to Ui.action(this, 0, if (l == "de") "Deutsch" else "Englisch", p.muted) { Rooms.setLang(this, l) } }
@@ -322,9 +322,9 @@ class MainActivity : Activity() {
 
         // Dazukommen
         line(low, p.line, 24)
-        low.add(Ui.text(this, "Zeigt ein anderes Gerät sieben Wörter?", 24, bold = true), 32)
+        low.add(Ui.text(this, "Zeigt ein anderes Gerät einen Satz?", 24, bold = true), 32)
         low.add(Ui.text(this, "Tippe sie hier ein oder scanne den Code. Dann seht ihr beide dasselbe.", 16, muted = true), 8)
-        val phrase = Ui.plainField(this, "Hier die sieben Wörter", p.text, (p.muted and 0xFFFFFF) or 0xC0000000.toInt(), 1).apply {
+        val phrase = Ui.plainField(this, "Hier den Satz eintippen", p.text, (p.muted and 0xFFFFFF) or 0xC0000000.toInt(), 1).apply {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         }
         low.add(phrase, 8)
@@ -379,7 +379,7 @@ class MainActivity : Activity() {
                 val e = Room.edit(input.text.toString(), r.state.d)
                 applying = true; input.text.replace(e.s, e.e, e.text); applying = false
             }
-            if (sentence.text.toString() != r.phrase) sentence.text = r.phrase
+            Drop.showPhrase(r.phrase).let { if (sentence.text.toString() != it) sentence.text = it }
             for ((l, v) in langs) v.setTextColor(if (l == Drop.lang(this)) p.accent else p.muted)
             if (drawn != null && drawn !== r) {
                 // Andere Sitzung: oben zeigen, was darin steht. Mit Fokus im Wörterfeld bliebe die Seite unten stehen.

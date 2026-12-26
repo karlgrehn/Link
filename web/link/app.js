@@ -68,7 +68,7 @@
       if (document.activeElement === t) t.setSelectionRange(...at);
       t.scrollTop = top;
     }
-    if ($('sentence').textContent !== r.phrase) $('sentence').textContent = r.phrase;
+    { const s = L.showPhrase(r.phrase); if ($('sentence').textContent !== s) $('sentence').textContent = s; }
     $('sentence').lang = lang;
     for (const b of document.querySelectorAll('[data-lang]')) b.setAttribute('aria-pressed', b.dataset.lang === lang);
     const link = /https?:\/\/\S+/.exec(r.state.d);

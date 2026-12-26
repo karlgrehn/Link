@@ -28,7 +28,7 @@ class Room(key: ByteArray?, private var lang: String, start: State? = null, priv
                 val f = o.optJSONArray("f") ?: JSONArray()
                 val p = o.optJSONObject("p") ?: JSONObject()
                 return State(o.optString("d"), (0 until f.length()).map { f.getJSONObject(it) }.map { F(it.getString("i"), Drop.cleanName(it.getString("n")), it.getLong("s"), it.optString("m")) },
-                    Drop.LANGS.filter { p.has(it) }.associateWith { p.getString(it) })
+                    Drop.LANGS.filter { p.has(it) && Drop.isPhrase(p.getString(it)) }.associateWith { p.getString(it) })
             }
         }
     }
