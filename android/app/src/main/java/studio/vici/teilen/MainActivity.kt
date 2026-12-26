@@ -477,6 +477,7 @@ class MainActivity : Activity() {
             col.add(Ui.text(this, "Du nutzt Linked ohne Konto. Mit Konto landet alles sofort auf deinen eigenen Geräten.", 16, muted = true), 8)
             col.add(Ui.flow(this, Ui.pill(this, "Anmelden", Ui.palette(this).text, Ui.palette(this).bg) { screen = Screen.LOGIN; render() }), 16)
             update(col)
+            version(col)
             return root
         }
         col.add(Ui.text(this, listOf(Store.email(this), "Gerät: " + Build.MODEL).filter { it.isNotEmpty() }.joinToString("\n"), 16, muted = true), 8)
@@ -533,14 +534,19 @@ class MainActivity : Activity() {
             screen = Screen.LOGIN
             render()
         }, 40)
+        version(col)
         return root
     }
 
+    /** Letzte Zeile der Einstellungen, in allen vici-Apps gleich. */
+    private fun version(col: LinearLayout) = col.add(Ui.text(this, "Version ${BuildConfig.VERSION_NAME}", 14, muted = true), 32)
+
     private fun update(col: LinearLayout) {
         col.add(Ui.text(this, "Update", 16, bold = true), 32)
-        val updInfo = Ui.text(this, "Version ${BuildConfig.VERSION_CODE}", 16, muted = true)
+        val updInfo = Ui.text(this, "", 16, muted = true).apply { visibility = View.GONE }
         col.add(updInfo, 8)
         col.add(Ui.button(this, "Nach Update suchen", false) {
+            updInfo.visibility = View.VISIBLE
             updInfo.text = "Suche nach Update …"
             Thread {
                 val remote = Updater.remoteVersion()

@@ -209,7 +209,7 @@ dialog .text{white-space:pre-wrap;word-break:break-word;max-height:50vh;overflow
       <div class="tog" data-flag="autostart"><span>Mit Windows starten</span><span class="off">Aus</span></div>
       <p class="small" style="margin-top:8px">Das Pop-up erscheint kurz oben am Bildschirm und verschwindet von selbst wieder, ohne Ton. Es erscheint nur, wenn sich das Fenster nicht automatisch öffnet. Diktate werden immer in die Zwischenablage kopiert.</p></div>
     <div class="col" style="gap:8px"><b>Update</b>
-      <p class="muted" id="updInfo">Version wird geladen …</p>
+      <p class="muted hidden" id="updInfo"></p>
       <button id="updBtn">Nach Update suchen</button>
     </div>
     <div class="col" style="gap:8px"><b>Datenschutz</b>
@@ -219,6 +219,7 @@ dialog .text{white-space:pre-wrap;word-break:break-word;max-height:50vh;overflow
       <button class="link" id="privacyLink" style="padding:0">Datenschutzerklärung von vici.studios</button></div>
     <button id="logout">Abmelden</button>
     <button id="back" class="link">Zurück</button>
+    <p class="muted" id="version"></p>
   </section>
 </main>
 
@@ -713,6 +714,7 @@ $('addDeviceBtn').onclick = () => { paintSettings(); show('settings'); $('pairSh
 D.onUpdateProgress((p) => { $('updInfo').textContent = 'Lädt herunter … ' + Math.round(p * 100) + ' %'; });
 $('updBtn').onclick = async () => {
   $('updBtn').disabled = true;
+  $('updInfo').classList.remove('hidden');
   $('updInfo').textContent = 'Suche nach Update …';
   const r = await D.checkUpdate();
   if (r.error) { $('updInfo').textContent = 'Konnte nicht prüfen: ' + r.error; $('updBtn').disabled = false; return; }
@@ -722,7 +724,7 @@ $('updBtn').onclick = async () => {
   if (!res.ok) { $('updInfo').textContent = 'Update fehlgeschlagen: ' + res.error; $('updBtn').disabled = false; return; }
   $('updInfo').textContent = 'Installiert. Linked startet gleich neu …';
 };
-D.getAppVersion().then((v) => { if (v) $('updInfo').textContent = 'Version ' + v; });
+D.getAppVersion().then((v) => { if (v) $('version').textContent = 'Version 1.' + v.split('.').pop(); });
 $('toSettings').onclick = () => { paintSettings(); show('settings'); };
 $('back').onclick = () => show('home');
 $('logout').onclick = () => {
