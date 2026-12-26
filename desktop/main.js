@@ -93,7 +93,7 @@ ipcMain.handle('settings:set', (_e, patch) => {
 });
 
 // ---------- Update: Button drücken, Rest läuft von selbst ----------
-// CI schreibt bei jedem Build dieselbe Build-Nummer (100 + GitHub-Run-Nummer) als letzten Teil
+// CI schreibt bei jedem Build dieselbe Build-Nummer (110 + GitHub-Run-Nummer) als letzten Teil
 // der Version ("1.0.<n>") UND als version.txt in den Release "aktuell". Vergleich ist daher ein
 // einfacher Integer-Vergleich, kein Semver nötig.
 const GH_OWNER = 'karlgrehn';

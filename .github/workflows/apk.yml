@@ -75,7 +75,7 @@ jobs:
         working-directory: desktop
         shell: pwsh
         run: |
-          $n = 100 + [int]$env:GITHUB_RUN_NUMBER
+          $n = 110 + [int]$env:GITHUB_RUN_NUMBER
           npm pkg set version="1.0.$n"
       - name: EXE bauen
         working-directory: desktop
@@ -103,7 +103,7 @@ jobs:
           node-version: 22
       - name: Version setzen
         working-directory: desktop
-        run: npm pkg set version="1.0.$((100 + GITHUB_RUN_NUMBER))"
+        run: npm pkg set version="1.0.$((110 + GITHUB_RUN_NUMBER))"
       - name: AppImage und deb bauen
         working-directory: desktop
         run: |
@@ -132,7 +132,7 @@ jobs:
         with:
           merge-multiple: true
       - name: version.txt schreiben
-        run: echo "$((100 + GITHUB_RUN_NUMBER))" > version.txt
+        run: echo "$((110 + GITHUB_RUN_NUMBER))" > version.txt
       - name: Release "aktuell" aktualisieren
         env:
           GH_TOKEN: ${{ github.token }}
