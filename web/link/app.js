@@ -28,12 +28,12 @@
   // ---------- Gemeinsame Sitzung ----------
   const SITE = location.origin;
   const mem = { get: (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
-  let room = null, note = '', files = '';
+  let room = null, note = '', files = '', people = -1;
   let lang = L.pickLang({ chosen: mem.get('linked-sprache'), account: mem.get('vici-sprache') });
 
   function enter(ref, text = '') {
     if (room) room.stop();
-    note = text; files = '';
+    note = text; files = ''; people = -1; invite(false);
     $('text').value = '';
     room = new L.Room({ key: ref && L.unkey(ref.k), phrases: ref?.p, lang, onChange: draw, onGone: gone });
     drawQr(room.url(SITE));
@@ -68,8 +68,10 @@
       if (document.activeElement === t) t.setSelectionRange(...at);
       t.scrollTop = top;
     }
-    { const s = L.showPhrase(r.phrase); if ($('sentence').textContent !== s) $('sentence').textContent = s; }
-    $('sentence').lang = lang;
+    const s = L.showPhrase(r.phrase);
+    for (const id of ['sentence', 'short']) { if ($(id).textContent !== s) $(id).textContent = s; $(id).lang = lang; }
+    // Am Handy liegt „Verbinden“ über der Startseite. Kommt jemand dazu, geht es dort weiter.
+    if (r.online) { if (people > 0 && r.people > people) invite(false); people = r.people; }
     for (const b of document.querySelectorAll('[data-lang]')) b.setAttribute('aria-pressed', b.dataset.lang === lang);
     const link = /https?:\/\/\S+/.exec(r.state.d);
     show('copyText', !!r.state.d); show('openUrl', !!link); if (link) $('openUrl').href = link[0];
@@ -77,11 +79,11 @@
     show('back', !!before && before.k !== r.key);
     drawFiles(r);
     $('sendInfo').textContent = r.uploads.length ? `Wird hochgeladen, ${Math.floor(r.uploads.reduce((n, u) => n + u.done * u.s, 0) / Math.max(1, r.uploads.reduce((n, u) => n + u.s, 0)) * 100)} %`
-      : r.problem === 'net' ? 'Keine Verbindung. Dein Text bleibt hier und wird nachgereicht.'
+      : r.problem === 'net' ? 'Keine Verbindung. Wird nachgereicht.'
       : r.problem ? L.explain(r.problem)
       : !r.online ? 'Wird verbunden'
-      : r.people > 1 ? `${r.people} Geräte verbunden. Änderungen sind sofort überall.`
-      : note && note !== 'opened' ? note : 'Bis jetzt ist nur dieses Gerät verbunden.';
+      : r.people > 1 ? `${r.people} Geräte verbunden`
+      : note && note !== 'opened' ? note : 'Nur dieses Gerät';
   }
   function drawFiles(r) {
     const now = JSON.stringify([r.state.f, r.uploads.map((u) => u.i)]);
@@ -121,7 +123,6 @@
     $('qr').replaceChildren(s);
   }
   const coarse = matchMedia('(pointer: coarse)').matches;
-  if (coarse) $('text').placeholder = 'Text eintippen oder Dateien wählen';
   $('text').oninput = () => room.setText($('text').value);
   $('pick').onclick = () => $('file').click();
   $('file').onchange = () => { room.addFiles($('file').files); $('file').value = ''; };
@@ -135,16 +136,17 @@
   function setLang(l) { lang = l; room.setLang(l); }
   for (const b of document.querySelectorAll('[data-lang]')) b.onclick = () => { mem.set('linked-sprache', b.dataset.lang); setLang(b.dataset.lang); };
   $('fresh').onclick = async () => {
+    $('opts').close();
     // „Vergessen“ heißt vergessen: auch der Weg zurück fällt weg.
     mem.set('linked-vorher', null); mem.set('linked-raum', null);
     await room.flush(); enter(null, 'Neue Sitzung. Die alte läuft auf den anderen Geräten weiter.');
   };
-  $('back').onclick = () => { const b = mem.get('linked-vorher'); leave(); if (!room.used) mem.set('linked-vorher', null); enter(b); };
+  $('back').onclick = () => { $('opts').close(); const b = mem.get('linked-vorher'); leave(); if (!room.used) mem.set('linked-vorher', null); enter(b); };
   let sure = 0;
   $('wipe').onclick = async () => {
-    const b = $('wipe'), reset = () => { b.textContent = 'Alles löschen'; clearTimeout(sure); sure = 0; };
-    if (!sure) { b.textContent = 'Für alle Geräte löschen? Nochmal tippen'; sure = setTimeout(reset, 4000); return; }
-    reset();
+    const b = $('wipe').querySelector('.val'), reset = () => { b.textContent = 'Für alle Geräte'; clearTimeout(sure); sure = 0; };
+    if (!sure) { b.textContent = 'Sicher? Nochmal tippen'; sure = setTimeout(reset, 4000); return; }
+    reset(); $('opts').close();
     try { await room.wipe(); enter(null, 'Alles gelöscht. Hier ist eine neue Sitzung.'); }
     catch (e) { $('sendInfo').textContent = L.explain(e); }
   };
@@ -209,13 +211,26 @@
       }
       if (ref.id) await openDrop(async () => ref); else join(ref.raw);
       $('phrase').value = ''; say('');
-    } catch (e) { home(); say(L.explain(e)); $('phrase').focus(); }
+    } catch (e) { home(); say(L.explain(e)); invite(true); $('phrase').focus(); }
   };
   $('redeem').onsubmit = (e) => { e.preventDefault(); redeem(); };
   $('phrase').oninput = () => { $('recvInfo').textContent = L.parseUrl($('phrase').value) ? '' : L.phraseHint($('phrase').value); };
   $('phrase').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); redeem(); } };
 
-  $('toPhrase').onclick = (e) => { e.preventDefault(); home(); $('phrase').focus(); $('phrase').scrollIntoView({ block: 'center' }); };
+  // ---------- Verbinden (am Handy ein eigener Bildschirm) und Einstellungen ----------
+  function invite(on) { document.body.classList.toggle('inviting', on); if (on) scrollTo(0, 0); }
+  $('toInvite').onclick = () => { invite(true); $('closeInvite').focus(); };
+  $('closeInvite').onclick = () => { invite(false); $('toInvite').focus(); };
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') invite(false); });
+  $('toOpts').onclick = () => $('opts').showModal();
+  $('closeOpts').onclick = () => $('opts').close();
+  $('opts').onclick = (e) => { if (e.target === $('opts')) $('opts').close(); };
+  function paintShort() {
+    const on = mem.get('linked-satz') !== false, b = $('showShort');
+    show('short', on); b.setAttribute('aria-pressed', on); b.querySelector('.val').textContent = on ? 'An' : 'Aus';
+  }
+  $('showShort').onclick = () => { mem.set('linked-satz', mem.get('linked-satz') === false ? null : false); paintShort(); };
+  paintShort();
 
   function fromUrl() {
     const p = L.parseUrl(location.href);

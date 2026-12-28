@@ -40,7 +40,7 @@ textarea{min-height:96px;resize:vertical;font-size:20px}
 .item .text{white-space:pre-wrap;word-break:break-word}
 .hidden{display:none!important}
 .qr{background:#fff;padding:16px;border:1px solid var(--line);border-radius:var(--r);width:max-content;line-height:0}
-.qr svg{width:224px;height:224px}
+.qr svg{width:224px;height:224px}.qr.small{padding:0;border:0;border-radius:0;flex:none}.qr.small svg{width:152px;height:152px}@media (prefers-color-scheme:dark){.qr.small{padding:12px}}
 .live{border:1px solid var(--accent);border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:8px}
 .live .text{font-size:24px;line-height:1.3;white-space:pre-wrap;word-break:break-word}
 .card{border-top:1px solid var(--line);padding:16px 0 0;display:flex;flex-direction:column;gap:12px}
@@ -51,8 +51,6 @@ button.iconbtn{border:0;background:transparent;min-height:auto;padding:4px;color
 button.iconbtn:hover{color:var(--accent);border-color:transparent}
 button.iconbtn svg{width:24px;height:24px;display:block}
 button.iconbtn{min-width:40px;min-height:40px;display:inline-flex;align-items:center;justify-content:center}
-.share{background:var(--field);color:#fff;margin:0 -24px;padding:24px}
-.share button{color:#fff}.share textarea{color:#fff;border-color:rgba(255,255,255,.6)}.share textarea::placeholder{color:#fff;opacity:.82}.share :focus-visible{outline-color:#fff}
 .fr{display:flex;align-items:center;gap:20px;border-top:1px solid rgba(255,255,255,.35)}.fr span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lang button{font-weight:400;color:var(--muted)}.lang button[aria-pressed=true]{font-weight:600;color:var(--text);text-decoration:underline;text-decoration-color:var(--accent);text-decoration-thickness:2px;text-underline-offset:7px}
 .sentence{font-size:32px;font-weight:600;line-height:1.2;letter-spacing:-.02em;user-select:all}
@@ -60,6 +58,18 @@ button.iconbtn{min-width:40px;min-height:40px;display:inline-flex;align-items:ce
 .tog{display:flex;justify-content:space-between;align-items:center;min-height:56px;border-top:1px solid var(--line);cursor:pointer;gap:16px}
 .tog b{font-weight:600;color:var(--accent)}.tog span.off{color:var(--muted)}
 .mono{font-family:'IBM Plex Mono',ui-monospace,monospace}
+/* Startseite: ein Blatt auf Farbe, darunter ein Streifen. Sonst nichts. */
+.sheet{position:relative;overflow:hidden;background:var(--field);color:#fff;margin:0 -24px;padding:24px;display:flex;flex-direction:column;gap:12px;min-height:max(300px,calc(100vh - 200px))}
+.sheet.own{min-height:300px}
+.sheet>*{position:relative}.sheet .motif{position:absolute;width:320px;height:320px;right:-50px;bottom:-30px;fill:#000;opacity:.1;pointer-events:none}
+.sheet button{color:#fff}.sheet button.primary{background:#fff;color:#141412}
+.sheet textarea{flex:1;color:#fff;border:0;outline:0!important;resize:none;font-size:24px;line-height:1.4;padding:0}.sheet textarea::placeholder{color:#fff;opacity:.82}.sheet :focus-visible{outline-color:#fff}
+.strip{display:flex;align-items:center;gap:16px;justify-content:space-between}.strip .short{font-size:20px;font-weight:600;line-height:1.25;text-wrap:balance}
+.head{display:flex;align-items:center;gap:12px}
+details{border-top:1px solid var(--line)}summary{font-weight:600;min-height:56px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;list-style:none}summary::after{content:'+';font-weight:400;font-size:20px;color:var(--muted)}details[open]>summary::after{content:'–'}
+details>*:not(summary):not(.tog){margin-bottom:16px}
+#intro .sheet{min-height:calc(100vh - 100px)}
+#settings{gap:0}#settings .head{margin-bottom:16px}
 dialog{margin:auto;border:1px solid var(--line);border-radius:var(--r);background:var(--bg);color:var(--text);padding:24px;width:min(480px,calc(100vw - 32px))}
 dialog::backdrop{background:rgba(0,0,0,.35)}
 dialog .text{white-space:pre-wrap;word-break:break-word;max-height:50vh;overflow:auto;margin:16px 0 24px}
@@ -71,32 +81,25 @@ dialog .text{white-space:pre-wrap;word-break:break-word;max-height:50vh;overflow
     <div style="display:flex;justify-content:space-between;align-items:center">
       <h1><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M46 5V87L12 68ZM54 95V13L88 32Z"/></svg>Linked</h1>
       <span style="display:flex">
-      <button class="iconbtn hidden" id="addDeviceBtn" aria-label="Gerät verbinden" title="Gerät verbinden">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
-      </button>
       <button class="iconbtn hidden" id="toSettings" aria-label="Einstellungen" title="Einstellungen"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="m370-80-16-128q-13-5-24.5-12T307-235l-119 50L78-375l103-78q-1-7-1-13.5v-27q0-6.5 1-13.5L78-585l110-190 119 50q11-8 23-15t24-12l16-128h220l16 128q13 5 24.5 12t22.5 15l119-50 110 190-103 78q1 7 1 13.5v27q0 6.5-2 13.5l103 78-110 190-118-50q-11 8-23 15t-24 12L590-80H370Zm70-80h79l14-106q31-8 57.5-23.5T639-327l99 41 39-68-86-65q5-14 7-29.5t2-31.5q0-16-2-31.5t-7-29.5l86-65-39-68-99 42q-22-23-48.5-38.5T533-694l-13-106h-79l-14 106q-31 8-57.5 23.5T321-633l-99-41-39 68 86 64q-5 15-7 30t-2 32q0 16 2 31t7 30l-86 65 39 68 99-42q22 23 48.5 38.5T427-266l13 106Zm42-180q58 0 99-41t41-99q0-58-41-99t-99-41q-59 0-99.5 41T342-480q0 58 40.5 99t99.5 41Zm-2-140Z"/></svg></button></span>
     </div>
     <div id="status" class="status hidden"><span class="dot"></span><span id="statusText"></span></div>
   </header>
 
   <section id="intro" class="col hidden">
-    <h2>Text und Links von einem Gerät aufs andere. Ohne Umweg.</h2>
-    <div class="point"><b>Teilen</b><p class="muted">Am Handy im Teilen-Menü Linked wählen. Der Computer bekommt es sofort.</p></div>
-    <div class="point"><b>Empfangen</b><p class="muted">Hier öffnet sich ein Fenster zum Kopieren oder Speichern.</p></div>
-    <div class="point"><b>Sprechen</b><p class="muted">Diktiere am Handy. Der Text erscheint live hier und liegt in der Zwischenablage.</p></div>
-    <div class="point"><b>In der Nähe</b><p class="muted">Mit einem QR-Code gibst du Text an Leute weiter, die Linked nicht haben.</p></div>
-    <p>Du meldest dich mit demselben Konto an wie in Silence und den anderen Apps von vici.studios. Alles wird nach 12 Stunden gelöscht.</p>
-    <button id="introGo" class="primary">Weiter</button>
+    <div class="sheet"><svg class="motif" viewBox="0 0 100 100" aria-hidden="true"><path d="M46 5V87L12 68ZM54 95V13L88 32Z"/></svg><span style="flex:1"></span><h2 style="font-size:32px">Text und Dateien auf allen Geräten.</h2>
+      <div class="row"><button id="introGo" class="primary">Anmelden</button><button id="noAccount">Ohne Konto nutzen</button></div></div>
   </section>
 
   <section id="login" class="col hidden">
-    <h2 id="loginTitle">Anmelden</h2>
+    <div class="head"><button class="iconbtn" id="loginBack" aria-label="Zurück"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="m313-440 224 224-57 56-320-320 320-320 57 56-224 224h487v80H313Z"/></svg></button><h2 id="loginTitle">Anmelden</h2></div>
     <p class="muted">Dasselbe Konto wie in Silence.</p>
     <input id="em" type="email" placeholder="E-Mail" autocomplete="username" aria-label="E-Mail">
     <input id="pw" type="password" placeholder="Passwort" autocomplete="current-password" aria-label="Passwort">
     <p id="loginErr" class="small"></p>
     <button id="loginGo" class="primary">Anmelden</button>
     <button id="toggleMode" class="link">Neues Konto erstellen</button>
+    <details><summary>Andere Wege</summary>
     <button id="forgot" class="link">Passwort vergessen</button>
     <button id="pairToggle" class="link">Mit Code von anderem Gerät anmelden</button>
     <div id="pairBox" class="col hidden">
@@ -105,8 +108,7 @@ dialog .text{white-space:pre-wrap;word-break:break-word;max-height:50vh;overflow
       <p id="pairErr" class="small"></p>
       <button id="pairGo" class="primary">Anmelden</button>
     </div>
-    <button id="noAccount" class="link">Ohne Konto gemeinsam teilen</button>
-    <button id="loginBack" class="link">Zurück</button>
+    </details>
   </section>
 
   <section id="code" class="col hidden">
@@ -121,65 +123,45 @@ dialog .text{white-space:pre-wrap;word-break:break-word;max-height:50vh;overflow
   </section>
 
   <section id="home" class="col hidden">
-    <p class="muted">Melde dich am Handy mit demselben Konto an. Dann sind beide Geräte verbunden.</p>
     <div id="liveBox" class="live hidden"><span class="small" id="liveTitle">Diktat vom Handy</span><div id="liveText" class="text"></div></div>
 
-    <div class="card" id="teamCard">
-      <div class="cardHead">
-        <button class="tag" id="teamTag" title="Tastenkombination ändern">Team-Teilen</button>
-        <button class="iconbtn" id="teamClear" aria-label="Inhalt löschen" title="Inhalt löschen">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m2 0-.8 12.1A2 2 0 0 1 14.2 21H9.8a2 2 0 0 1-2-1.9L7 7"/><path d="M10 11v6M14 11v6"/></svg>
-        </button>
-      </div>
-      <div class="clip" id="teamClip"><span class="muted">Noch nichts kopiert.</span></div>
+    <div class="sheet own"><svg class="motif" viewBox="0 0 100 100" aria-hidden="true"><path d="M46 5V87L12 68ZM54 95V13L88 32Z"/></svg>
+      <textarea id="msg" placeholder="Hier tippen oder einfügen" aria-label="Nachricht"></textarea>
+      <div class="row"><button id="send" class="primary">An meine Geräte</button><button id="sendClear">Leeren</button><span id="sendInfo" role="status"></span></div>
     </div>
-
-    <div class="card" id="sendCard">
-      <div class="cardHead">
-        <button class="tag" id="sendTag" title="Tastenkombination ändern">Direkt senden</button>
-        <button class="iconbtn" id="sendClear" aria-label="Text löschen" title="Text löschen">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m2 0-.8 12.1A2 2 0 0 1 14.2 21H9.8a2 2 0 0 1-2-1.9L7 7"/><path d="M10 11v6M14 11v6"/></svg>
-        </button>
-      </div>
-      <textarea id="msg" placeholder="Text oder Link einfügen" aria-label="Nachricht"></textarea>
-      <div class="row"><button id="send" class="primary">An alle Geräte senden</button></div>
-      <span id="sendInfo" class="small"></span>
-    </div>
-
-    <div class="card"><b>Mit anderen teilen</b><p class="muted">Text und Dateien, die alle live sehen und ändern. Niemand braucht ein Konto.</p>
-      <button id="toRoom" style="align-self:flex-start">Gemeinsame Sitzung öffnen</button>
-    </div>
-
-    <h2>Empfangen</h2>
+    <div class="strip"><p>Mit anderen teilen, auch ohne Konto</p><button id="toRoom" style="flex:none">Öffnen</button></div>
+    <div class="card hidden" id="teamCard"><div class="cardHead"><b>Team-Teilen</b><button id="teamClear" class="link">Leeren</button></div><div class="clip" id="teamClip"></div></div>
+    <b>Zuletzt empfangen</b>
     <div id="list"><p class="muted" id="empty">Noch nichts empfangen.</p></div>
   </section>
 
   <section id="room" class="col hidden">
-    <button id="roomBack" class="link">Zurück</button>
-    <div class="share col" id="roomDrop"><h2>Gemeinsam teilen</h2>
-      <p>Was hier steht, sehen alle verbundenen Geräte sofort. Jeder kann es ändern.</p>
-      <textarea id="roomText" placeholder="Text eintippen oder Dateien hierher ziehen" aria-label="Gemeinsamer Text"></textarea>
+    <div class="sheet" id="roomDrop"><svg class="motif" viewBox="0 0 100 100" aria-hidden="true"><path d="M46 5V87L12 68ZM54 95V13L88 32Z"/></svg>
+      <textarea id="roomText" placeholder="Hier tippen. Alle sehen es sofort." aria-label="Gemeinsamer Text"></textarea>
       <div id="roomFiles"></div>
-      <div class="row"><button id="fileBtn">Dateien wählen</button><button id="roomCopy">Text kopieren</button><input id="fileIn" type="file" multiple hidden></div>
-      <p id="roomInfo" role="status"></p></div>
-    <h2>Weiteres Gerät dazuholen</h2>
-    <p class="muted">Dort vici-studios.vercel.app/link öffnen und diesen Satz eingeben:</p>
+      <div class="row"><button id="fileBtn">Datei</button><button id="roomCopy">Kopieren</button><button id="roomBack">Zurück</button><input id="fileIn" type="file" multiple hidden></div></div>
+    <div class="strip"><div><p id="short" class="short"></p><p id="roomInfo" class="muted" style="font-size:14px" role="status"></p></div><button id="toConnect" class="primary" style="flex:none">Verbinden</button></div>
+  </section>
+
+  <section id="connect" class="col hidden">
+    <div class="head"><button class="iconbtn" id="connectBack" aria-label="Zurück"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="m313-440 224 224-57 56-320-320 320-320 57 56-224 224h487v80H313Z"/></svg></button><h2>Verbinden</h2></div>
+    <p class="muted">Auf dem anderen Gerät <b style="color:var(--text)">vici-studios.vercel.app/link</b> öffnen und diesen Satz eintippen:</p>
     <p id="sentence" class="sentence"></p>
-    <div class="row lang"><button data-lang="de">Deutsch</button><button data-lang="en">Englisch</button></div>
-    <p>Oder mit dem Handy die Kamera auf den Code halten.</p>
-    <div id="qrImg" class="qr"></div>
-    <button id="qrCopy">Link kopieren</button>
-    <div class="point" style="gap:12px"><h2>Zeigt ein anderes Gerät einen Satz?</h2>
-      <p class="muted">Tippe sie hier ein, dann seht ihr beide dasselbe.</p>
-      <textarea id="words" rows="2" style="min-height:0" placeholder="Hier den Satz eintippen" aria-label="Satz" spellcheck="false"></textarea>
-      <p id="wordsInfo" class="small" role="status"></p>
-      <button id="wordsGo" class="primary" style="align-self:flex-start">Verbinden</button></div>
-    <div class="point"><div class="row"><button id="roomFresh">Neue Sitzung</button><button id="roomPrev">Zur vorigen Sitzung</button><button id="roomWipe">Alles löschen</button></div></div>
+    <div class="row" style="flex-wrap:nowrap;gap:24px"><div id="qrImg" class="qr small"></div><div><p class="muted">Oder den Code mit der Kamera scannen.</p><button id="qrCopy">Link kopieren</button></div></div>
+    <div class="point" style="margin-top:16px;padding-top:24px"><b>Das andere Gerät zeigt einen Satz?</b>
+      <div class="strip" style="align-items:flex-end"><textarea id="words" rows="1" style="min-height:48px;resize:none" placeholder="Hier eintippen" aria-label="Satz" spellcheck="false"></textarea><button id="wordsGo" class="primary" style="flex:none">Verbinden</button></div>
+      <p id="wordsInfo" class="small" role="status"></p></div>
   </section>
 
   <section id="settings" class="col hidden">
-    <h2>Einstellungen</h2>
-    <div class="col" style="gap:8px"><b>Konto</b><p class="muted" id="acc"></p>
+    <div class="head"><button class="iconbtn" id="back" aria-label="Zurück"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="m313-440 224 224-57 56-320-320 320-320 57 56-224 224h487v80H313Z"/></svg></button><h2>Einstellungen</h2></div>
+    <details open><summary>Sitzung</summary>
+      <div class="tog" id="langTog"><span>Sprache des Satzes</span><span id="langVal" class="off"></span></div>
+      <div class="tog" id="roomFresh"><span>Neue Sitzung</span></div>
+      <div class="tog" id="roomPrev"><span>Zur vorigen Sitzung</span></div>
+      <div class="tog" id="roomWipe"><span>Alles löschen</span><span class="off" id="wipeAsk">Für alle Geräte</span></div>
+    </details>
+    <details class="own"><summary>Konto</summary><p class="muted" id="acc" style="white-space:pre-line"></p>
       <button id="pairShowBtn">Gerät verbinden</button>
       <div id="pairShowBox" class="col hidden">
         <p class="muted">Öffne Linked auf dem anderen Gerät, wähle „Mit Code von anderem Gerät anmelden" und trag diesen Code ein. Beide Geräte sind danach sofort verbunden.</p>
@@ -188,38 +170,38 @@ dialog .text{white-space:pre-wrap;word-break:break-word;max-height:50vh;overflow
         <button id="pairShowCopy" class="link">Code kopieren</button>
         <p class="small">Wer diesen Code sieht, kommt in dein Konto. Zeig ihn nur deinen eigenen Geräten.</p>
       </div>
-    </div>
-    <div class="col" style="gap:0"><b id="hkHeading" style="margin-bottom:8px">Kurzbefehl</b>
+      <button id="logout">Abmelden</button>
+    </details>
+    <button id="login2" class="alone" style="border-top:1px solid var(--line);border-radius:0;min-height:56px;width:100%;text-align:left">Anmelden</button>
+    <details class="own"><summary>Kurzbefehl</summary>
       <div class="tog" data-hk="caret"><span>Taste ^</span><span class="off">Aus</span></div>
       <div class="tog" data-hk="combo"><span>Strg+Umschalt+T</span><span class="off">Aus</span></div>
       <div class="tog" data-hk="off"><span>Keiner</span><span class="off">Aus</span></div>
-      <p class="small" style="margin-top:8px">Der Kurzbefehl öffnet Linked. Die Zwischenablage steht schon im Feld, Strg+Enter sendet. Mit der Taste ^ kannst du in keinem Programm mehr ^ tippen (außer mit Umschalt, Strg oder Alt).</p></div>
-    <div class="col" style="gap:0"><b id="tkHeading" style="margin-bottom:8px">Team-Teilen</b>
+      <p class="small" style="margin-top:8px">Der Kurzbefehl öffnet Linked. Die Zwischenablage steht schon im Feld, Strg+Enter sendet. Mit der Taste ^ kannst du in keinem Programm mehr ^ tippen (außer mit Umschalt, Strg oder Alt).</p></details>
+    <details class="own"><summary>Team-Teilen</summary>
       <div class="tog" data-flag="teamEnabled"><span>Team-Teilen aktivieren</span><span class="off">Aus</span></div>
       <div class="col" id="tkGroup" style="gap:0">
       <div class="tog" data-tk="super"><span>Windows-/Cmd-Taste + Umschalt + C bzw. V</span><span class="off">Aus</span></div>
       <div class="tog" data-tk="arrows"><span>Pfeil hoch / Pfeil runter</span><span class="off">Aus</span></div>
       <div class="tog" data-tk="off"><span>Keiner</span><span class="off">Aus</span></div>
       <p class="small" style="margin-top:8px">Kopieren schickt die gerade markierte Stelle direkt ans Team, Einfügen setzt den letzten Team-Inhalt an der Schreibmarke ein. Deine eigene Zwischenablage bleibt danach unverändert. Bei „Pfeil hoch/runter" kannst du diese Tasten in keinem Programm mehr normal benutzen (Listen, Spiele, Formulare) – wähle das nur, wenn dich das nicht stört.</p>
-      </div></div>
-    <div class="col" style="gap:0"><b style="margin-bottom:8px">Empfang</b>
+      </div></details>
+    <details class="own"><summary>Empfang</summary>
       <div class="tog" data-flag="autoopen"><span>Fenster bei neuen Daten öffnen</span><span class="off">Aus</span></div>
       <div class="tog" data-flag="notifyPopup"><span>Pop-up-Benachrichtigungen</span><span class="off">Aus</span></div>
       <div class="tog" data-flag="autopaste"><span>Diktat automatisch einfügen (Strg+V)</span><span class="off">Aus</span></div>
       <div class="tog" data-flag="autostart"><span>Mit Windows starten</span><span class="off">Aus</span></div>
-      <p class="small" style="margin-top:8px">Das Pop-up erscheint kurz oben am Bildschirm und verschwindet von selbst wieder, ohne Ton. Es erscheint nur, wenn sich das Fenster nicht automatisch öffnet. Diktate werden immer in die Zwischenablage kopiert.</p></div>
-    <div class="col" style="gap:8px"><b>Update</b>
+      <p class="small" style="margin-top:8px">Das Pop-up erscheint kurz oben am Bildschirm und verschwindet von selbst wieder, ohne Ton. Es erscheint nur, wenn sich das Fenster nicht automatisch öffnet. Diktate werden immer in die Zwischenablage kopiert.</p></details>
+    <details><summary>Update</summary>
       <p class="muted hidden" id="updInfo"></p>
       <button id="updBtn">Nach Update suchen</button>
-    </div>
-    <div class="col" style="gap:8px"><b>Datenschutz</b>
+    </details>
+    <details class="own"><summary>Datenschutz</summary>
       <p class="small">Jede Nachricht liegt höchstens 12 Stunden verschlüsselt auf dem Server und wird danach automatisch gelöscht. Lesbar ist sie für jedes Gerät mit demselben vici-Konto.</p>
       <button id="wipeNow">Alle gespeicherten Nachrichten jetzt löschen</button>
       <p class="small" id="wipeInfo"></p>
-      <button class="link" id="privacyLink" style="padding:0">Datenschutzerklärung von vici.studios</button></div>
-    <button id="logout">Abmelden</button>
-    <button id="back" class="link">Zurück</button>
-    <p class="muted" id="version"></p>
+      <button class="link" id="privacyLink" style="padding:0">Datenschutzerklärung von vici.studios</button></details>
+    <p class="muted" id="version" style="border-top:1px solid var(--line);padding-top:24px"></p>
   </section>
 </main>
 
@@ -403,8 +385,14 @@ const items = [];
 let session = null, loopId = 0, ac = null, signup = false, mail = '', pass = '', codeMode = 'verify', liveTimer = 0;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function qrSvg(text) { const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 1, margin: 0, scalable: true }); }
-const VIEWS = ['intro', 'login', 'code', 'home', 'room', 'settings'];
-function show(v) { for (const x of VIEWS) $(x).classList.toggle('hidden', x !== v); $('status').classList.toggle('hidden', v !== 'home'); $('addDeviceBtn').classList.toggle('hidden', v !== 'home'); $('toSettings').classList.toggle('hidden', v !== 'home'); }
+const VIEWS = ['intro', 'login', 'code', 'home', 'room', 'connect', 'settings'];
+let from = 'room'; // wohin die Einstellungen zurückführen
+function show(v) {
+  for (const x of VIEWS) $(x).classList.toggle('hidden', x !== v);
+  $('status').classList.toggle('hidden', v !== 'home'); $('toSettings').classList.toggle('hidden', v !== 'home' && v !== 'room');
+  if (v === 'home' || v === 'room') from = v;
+  scrollTo(0, 0);
+}
 function setStatus(s) { $('status').classList.toggle('on', s === 'on'); $('statusText').textContent = (s === 'on' ? 'Verbunden' : s === 'connecting' ? 'Verbinde' : 'Getrennt') + '  ·  ' + (localStorage.getItem(LE) || ''); }
 
 async function copy(text, btn) {
@@ -502,7 +490,7 @@ async function start(keyBytes) {
 $('introGo').onclick = () => { localStorage.setItem(LI, '1'); show('login'); };
 function loginMode() { $('loginTitle').textContent = signup ? 'Konto erstellen' : 'Anmelden'; $('loginGo').textContent = signup ? 'Konto erstellen' : 'Anmelden'; $('toggleMode').textContent = signup ? 'Ich habe schon ein Konto' : 'Neues Konto erstellen'; $('forgot').classList.toggle('hidden', signup); $('pw').autocomplete = signup ? 'new-password' : 'current-password'; }
 $('toggleMode').onclick = () => { signup = !signup; loginMode(); };
-$('loginBack').onclick = () => show('intro');
+$('loginBack').onclick = () => (from === 'room' && room ? openRoom() : show('intro'));
 async function done(r, errEl) {
   if (r.ok && r.key) { localStorage.setItem(LE, r.email || mail); pass = ''; return start(b64u.dec(r.key)); }
   if (r.ok && r.msg === 'verify') return gotoCode('verify');
@@ -568,10 +556,7 @@ window.teilenPrefill = (t) => { if (!session) return; show('home'); $('msg').val
 // Vom Hauptprozess aufgerufen (Team-Tastenkombi): verschlüsselt und sendet direkt,
 // ohne das Fenster zu öffnen oder etwas in das Textfeld zu schreiben.
 let teamClipText = '';
-function renderTeamClip() {
-  $('teamClip').textContent = teamClipText || '';
-  if (!teamClipText) $('teamClip').innerHTML = '<span class="muted">Noch nichts kopiert.</span>';
-}
+function renderTeamClip() { $('teamClip').textContent = teamClipText; $('teamCard').classList.toggle('hidden', !teamClipText); }
 window.teilenTeamCopy = async (text) => {
   teamClipText = String(text || ''); renderTeamClip();
   if (!session || !text) return false;
@@ -582,17 +567,15 @@ window.teilenTeamCopy = async (text) => {
   } catch { return false; }
 };
 $('teamClear').onclick = () => { teamClipText = ''; renderTeamClip(); };
-$('teamTag').onclick = () => { paintSettings(); show('settings'); $('tkHeading').scrollIntoView({ block: 'start' }); };
 $('sendClear').onclick = () => { $('msg').value = ''; $('sendInfo').textContent = ''; };
-$('sendTag').onclick = () => { paintSettings(); show('settings'); $('hkHeading').scrollIntoView({ block: 'start' }); };
 // ---- Gemeinsame Sitzung ohne Konto: derselbe Code wie auf der Webseite (core.js)
 const SITE = 'https://vici-studios.vercel.app';
 const mem = { get: (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set: (k, v) => (v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v))) };
-let room = null, note = '', fileRows = '', sure = 0;
+let people = -1, room = null, note = '', fileRows = '', sure = 0;
 const lang = () => Linked.pickLang({ chosen: mem.get('raum.sprache') });
 function enter(ref, text = '') {
   if (room) room.stop();
-  note = text; fileRows = ''; $('roomText').value = '';
+  note = text; fileRows = ''; people = -1; $('roomText').value = '';
   room = new Linked.Room({ key: ref && Linked.unkey(ref.k), phrases: ref?.p, lang: lang(), onChange: drawRoom, onGone: (r) => {
     if (!r.loaded && note === 'opened') return enter(mem.get('raum'), 'Die geöffnete Sitzung gibt es nicht mehr. Das hier ist deine eigene.');
     enter(null, r.loaded ? 'Die Sitzung wurde auf einem anderen Gerät gelöscht. Hier ist eine neue.' : '');
@@ -601,7 +584,7 @@ function enter(ref, text = '') {
   drawRoom(room);
 }
 function leave() { if (room?.used) mem.set('raum.vorher', { k: room.key, p: room.state.p }); room?.flush(); }
-function openRoom() { show('room'); if (!room) enter(mem.get('raum')); else room.wake?.(); scrollTo(0, 0); }
+function openRoom() { show('room'); $('roomBack').classList.toggle('hidden', !session); if (!room) enter(mem.get('raum')); else room.wake?.(); scrollTo(0, 0); }
 function drawRoom(r) {
   if (r !== room) return;
   if (r.loaded) mem.set('raum', { k: r.key, p: r.state.p });
@@ -613,8 +596,11 @@ function drawRoom(r) {
     if (document.activeElement === t) t.setSelectionRange(...at);
     t.scrollTop = top;
   }
-  { const s = Linked.showPhrase(r.phrase); if ($('sentence').textContent !== s) $('sentence').textContent = s; }
-  for (const b of document.querySelectorAll('[data-lang]')) b.setAttribute('aria-pressed', b.dataset.lang === lang());
+  const s = Linked.showPhrase(r.phrase);
+  for (const id of ['sentence', 'short']) if ($(id).textContent !== s) $(id).textContent = s;
+  $('langVal').textContent = lang() === 'de' ? 'Deutsch' : 'Englisch';
+  // Kommt beim Verbinden jemand dazu, geht es auf der Startseite weiter.
+  if (r.online) { if (people > 0 && r.people > people && !$('connect').classList.contains('hidden')) show('room'); people = r.people; }
   $('roomCopy').classList.toggle('hidden', !r.state.d);
   const prev = mem.get('raum.vorher'); $('roomPrev').classList.toggle('hidden', !prev || prev.k === r.key);
   const now = JSON.stringify([r.state.f, r.uploads.map((u) => u.i)]);
@@ -636,13 +622,15 @@ function drawRoom(r) {
   }
   const total = r.uploads.reduce((n, u) => n + u.s, 0);
   $('roomInfo').textContent = r.uploads.length ? `Wird hochgeladen, ${Math.floor(r.uploads.reduce((n, u) => n + u.done * u.s, 0) / Math.max(1, total) * 100)} %`
-    : r.problem === 'net' ? 'Keine Verbindung. Dein Text bleibt hier und wird nachgereicht.'
+    : r.problem === 'net' ? 'Keine Verbindung. Wird nachgereicht.'
     : r.problem ? Linked.explain(r.problem) : !r.online ? 'Wird verbunden'
-    : r.people > 1 ? `${r.people} Geräte verbunden. Änderungen sind sofort überall.`
-    : note && note !== 'opened' ? note : 'Bis jetzt ist nur dieses Gerät verbunden.';
+    : r.people > 1 ? `${r.people} Geräte verbunden`
+    : note && note !== 'opened' ? note : 'Nur dieses Gerät';
 }
-$('toRoom').onclick = $('noAccount').onclick = openRoom;
-$('roomBack').onclick = () => { room?.flush(); room?.sleep(); show(session ? 'home' : 'login'); };
+$('toRoom').onclick = openRoom;
+$('noAccount').onclick = () => { localStorage.setItem(LI, 'ohne'); openRoom(); };
+$('toConnect').onclick = () => show('connect'); $('connectBack').onclick = () => show('room');
+$('roomBack').onclick = () => { room?.flush(); room?.sleep(); show('home'); };
 $('roomText').oninput = () => room.setText($('roomText').value);
 $('roomCopy').onclick = () => copy(room.state.d, $('roomCopy'));
 $('fileBtn').onclick = () => $('fileIn').click();
@@ -651,7 +639,7 @@ addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('drop', (e) => { e.preventDefault(); if (!$('room').classList.contains('hidden') && e.dataTransfer.files.length) room.addFiles(e.dataTransfer.files); });
 addEventListener('paste', (e) => { if (!$('room').classList.contains('hidden') && e.clipboardData.files.length) { e.preventDefault(); room.addFiles(e.clipboardData.files); } });
 $('qrCopy').onclick = () => copy(room.url(SITE), $('qrCopy'));
-for (const b of document.querySelectorAll('[data-lang]')) b.onclick = () => { mem.set('raum.sprache', b.dataset.lang); room.setLang(b.dataset.lang); };
+$('langTog').onclick = () => { const l = lang() === 'de' ? 'en' : 'de'; mem.set('raum.sprache', l); room.setLang(l); };
 $('words').oninput = () => { $('wordsInfo').textContent = Linked.parseUrl($('words').value) ? '' : Linked.phraseHint($('words').value); };
 $('words').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); $('wordsGo').click(); } };
 $('wordsGo').onclick = async () => {
@@ -662,16 +650,16 @@ $('wordsGo').onclick = async () => {
     if (ref.id) { D.openWeb(); return say('Das ist eine einzelne Sendung. Öffne den Link im Browser.'); }
     const k = b64u.enc(ref.raw);
     if (k !== room.key) { leave(); enter({ k }, 'opened'); }
-    $('words').value = ''; say(''); scrollTo(0, 0);
+    $('words').value = ''; say(''); show('room');
   } catch (e) { say(Linked.explain(e)); }
 };
-$('roomFresh').onclick = async () => { mem.set('raum.vorher', null); mem.set('raum', null); await room.flush(); enter(null, 'Neue Sitzung. Die alte läuft auf den anderen Geräten weiter.'); scrollTo(0, 0); };
-$('roomPrev').onclick = () => { const p = mem.get('raum.vorher'); mem.set('raum.vorher', null); leave(); enter(p); scrollTo(0, 0); };
+$('roomFresh').onclick = async () => { mem.set('raum.vorher', null); mem.set('raum', null); await room.flush(); enter(null, 'Neue Sitzung. Die alte läuft auf den anderen Geräten weiter.'); openRoom(); };
+$('roomPrev').onclick = () => { const p = mem.get('raum.vorher'); mem.set('raum.vorher', null); leave(); enter(p); openRoom(); };
 $('roomWipe').onclick = async () => {
-  const b = $('roomWipe'), reset = () => { b.textContent = 'Alles löschen'; clearTimeout(sure); sure = 0; };
-  if (!sure) { b.textContent = 'Für alle löschen? Nochmal klicken'; sure = setTimeout(reset, 4000); return; }
+  const b = $('wipeAsk'), reset = () => { b.textContent = 'Für alle Geräte'; clearTimeout(sure); sure = 0; };
+  if (!sure) { b.textContent = 'Sicher? Nochmal klicken'; sure = setTimeout(reset, 4000); return; }
   reset();
-  try { await room.wipe(); enter(null, 'Alles gelöscht. Hier ist eine neue Sitzung.'); scrollTo(0, 0); } catch (e) { $('roomInfo').textContent = Linked.explain(e); }
+  try { await room.wipe(); enter(null, 'Alles gelöscht. Hier ist eine neue Sitzung.'); openRoom(); } catch (e) { b.textContent = Linked.explain(e); }
 };
 
 // ---- Einstellungen
@@ -685,7 +673,7 @@ async function paintSettings() {
 }
 function applyTeamVisibility(s) {
   const on = s.teamEnabled !== false;
-  $('teamCard').classList.toggle('hidden', !on);
+  $('teamCard').classList.toggle('hidden', !on || !teamClipText);
   $('tkGroup').classList.toggle('hidden', !on);
 }
 for (const el of document.querySelectorAll('[data-hk]')) el.onclick = async () => { await D.setSettings({ hotkey: el.dataset.hk }); paintSettings(); };
@@ -710,7 +698,6 @@ $('pairShowBtn').onclick = async () => {
   $('pairShowBox').classList.remove('hidden');
 };
 $('pairShowCopy').onclick = async () => { if (session) copy(await keyText(session.keyBytes), $('pairShowCopy')); };
-$('addDeviceBtn').onclick = () => { paintSettings(); show('settings'); $('pairShowBtn').click(); $('pairShowBtn').scrollIntoView({ block: 'start' }); };
 D.onUpdateProgress((p) => { $('updInfo').textContent = 'Lädt herunter … ' + Math.round(p * 100) + ' %'; });
 $('updBtn').onclick = async () => {
   $('updBtn').disabled = true;
@@ -725,12 +712,18 @@ $('updBtn').onclick = async () => {
   $('updInfo').textContent = 'Installiert. Linked startet gleich neu …';
 };
 D.getAppVersion().then((v) => { if (v) $('version').textContent = 'Version 1.' + v.split('.').pop(); });
-$('toSettings').onclick = () => { paintSettings(); show('settings'); };
-$('back').onclick = () => show('home');
+$('toSettings').onclick = () => {
+  paintSettings(); if (!room) enter(mem.get('raum'));
+  for (const e of document.querySelectorAll('.own')) if (e.tagName === 'DETAILS') e.classList.toggle('hidden', !session);
+  $('login2').classList.toggle('hidden', !!session);
+  show('settings');
+};
+$('login2').onclick = () => show('login');
+$('back').onclick = () => (from === 'room' ? openRoom() : show('home'));
 $('logout').onclick = () => {
   loopId++; ac && ac.abort(); localStorage.removeItem(LS); localStorage.removeItem(LE); localStorage.removeItem('link.since'); session = null; items.length = 0; render();
   $('liveBox').classList.add('hidden'); $('pw').value = '';
-  show('login');
+  from = 'intro'; show('intro');
 };
 
 (async () => {
@@ -738,7 +731,7 @@ $('logout').onclick = () => {
   applyTeamVisibility(await D.getSettings());
   const saved = localStorage.getItem(LS);
   if (saved) { try { return await start(b64u.dec(saved)); } catch {} }
-  show(localStorage.getItem(LI) ? 'login' : 'intro');
+  if (localStorage.getItem(LI) === 'ohne') openRoom(); else show('intro');
 })();
 </script>
 </body>

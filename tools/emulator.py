@@ -23,7 +23,11 @@ def find(t, wait=30, exact=True, button=False):
         for n in ns:
             if ((label(n) == t) if exact else re.search(t, label(n))) and (not button or n.get('clickable') == 'true'): return n
         time.sleep(1)
-    shot('fehler'); print([label(n) for n in nodes() if label(n)]); print('Netz:', netz())
+    shot('fehler'); print([(label(n), n.get('bounds')) for n in nodes() if label(n)]); print('Netz:', netz())
+    print(sh('dumpsys window | grep -E "mCurrentFocus|mFocusedApp"')); print(sh('logcat -d | grep -iE "ANR in|Reason:|vici" | tail -25'))
+    # Hängt die App? Dann zeigt der Stapel des Hauptfadens, woran.
+    adb('root', check=False); time.sleep(3); sh(f'kill -3 $(pidof {APP})'); time.sleep(3)
+    print(sh('cat $(ls -t /data/anr/trace* /data/anr/anr* | head -1) | grep -A45 \'^"main"\' | grep -E "main|  at |state="'))
     print(sh('logcat -d -s AndroidRuntime:E | tail -40')); sys.exit('nicht gefunden: ' + t)
 def tap(t, **k): press(find(t, **k))
 def press(n):

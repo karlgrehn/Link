@@ -30,22 +30,37 @@ nav a:hover,footer a:hover{color:var(--text)}
 button:disabled{opacity:.5;cursor:default}
 .info{font-size:14px;min-height:21px}
 
-/* Start: links senden auf Farbe, rechts empfangen auf Papier */
-.split{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);min-height:min(640px,calc(100vh - 72px))}
-.split>section{position:relative;padding:48px var(--pad);display:flex;flex-direction:column;gap:16px}
+/* Start: genau ein Bildschirm. Links das gemeinsame Blatt, rechts Verbinden. */
+.split{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);min-height:max(620px,calc(100vh - 72px))}
+.split>section{position:relative;padding:40px var(--pad) 32px;display:flex;flex-direction:column;gap:16px}
+.tool{font:inherit;color:inherit;background:none;border:0;width:48px;height:48px;display:grid;place-items:center;cursor:pointer;margin-right:-14px}
+.tool .ic{width:24px;height:24px}
+.top{display:flex;align-items:center;justify-content:space-between;min-height:48px}
+.strip .short,.strip .main,.invite .top .tool{display:none}
 .send{background:var(--field);color:#fff;overflow:hidden}
 .send>*{position:relative}
+.send>.sr{position:absolute}
 .motif{position:absolute!important;fill:var(--deep);width:560px;height:560px;right:-40px;bottom:-70px;pointer-events:none}
 .send.over{background:var(--deep)}
 .send.over .motif{fill:var(--field)}
 textarea,textarea:focus-visible{font:inherit;color:inherit;width:100%;background:none;border:0;resize:none;outline:0}
 .send textarea,.send textarea:focus-visible{flex:1;min-height:160px;font-size:24px;line-height:1.4;caret-color:#fff}
 .send textarea::placeholder{color:#fff;opacity:.82}
-.recv{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:16px 64px;padding:56px var(--pad);border-bottom:1px solid var(--line)}
-.recv label{display:block;margin-top:8px;color:var(--muted);max-width:40ch}
-.recv form{display:flex;flex-direction:column;gap:16px}
-.recv textarea,.recv textarea:focus-visible{font-size:24px;line-height:1.4;padding:4px 0 12px;border-bottom:1px solid var(--muted);border-radius:0}
-.recv textarea:focus,.recv textarea:focus-visible{border-color:var(--accent);box-shadow:0 1px 0 var(--accent)}
+#redeem{margin-top:auto;padding-top:24px;border-top:1px solid var(--line)}
+#redeem label{font-weight:600}
+.line{display:flex;align-items:flex-end;gap:16px}
+.line textarea,.line textarea:focus-visible{flex:1;font-size:20px;line-height:1.4;padding:10px 0;border-bottom:1px solid var(--muted);border-radius:0;field-sizing:content;max-height:4.8em}
+.line textarea:focus,.line textarea:focus-visible{border-color:var(--accent);box-shadow:0 1px 0 var(--accent)}
+.main{font:inherit;font-weight:600;border:0;min-height:48px;padding:0 24px;border-radius:24px;background:var(--text);color:var(--bg);cursor:pointer;flex:none}
+.main:hover{opacity:.88}
+#redeem .info{margin-top:8px}
+dialog{margin:auto;border:0;background:var(--bg);color:var(--text);padding:16px 32px 32px;width:min(520px,calc(100vw - 32px))}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+.opt{font:inherit;color:inherit;text-align:left;background:none;border:0;border-top:1px solid var(--line);width:100%;min-height:60px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+.top+.opt{margin-top:8px}
+button.opt{cursor:pointer}
+button.opt:hover>span:first-child{text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:1px}
+.opt .val{color:var(--muted);font-size:14px}
 .files{list-style:none}
 .files li{display:flex;align-items:center;gap:12px;min-height:56px;border-top:1px solid var(--line)}
 .send .files li{border-color:rgba(255,255,255,.35)}
@@ -56,8 +71,7 @@ textarea,textarea:focus-visible{font:inherit;color:inherit;width:100%;background
 .invite{gap:12px!important}
 .how{color:var(--muted)}
 .how b{color:var(--text);font-weight:600;white-space:nowrap}
-.lead{max-width:44ch}
-.sentence{font-size:clamp(28px,2.7vw,38px);font-weight:600;line-height:1.2;letter-spacing:-.02em;max-width:18ch;min-height:3.6em;text-wrap:balance;user-select:all}
+.sentence{font-size:clamp(28px,2.7vw,38px);font-weight:600;line-height:1.2;letter-spacing:-.02em;max-width:18ch;min-height:2.4em;text-wrap:balance;user-select:all}
 .lang{display:flex;gap:20px;font-size:14px}
 .lang button{font:inherit;color:var(--muted);background:none;border:0;min-height:48px;cursor:pointer}
 .lang button[aria-pressed=true]{color:var(--text);font-weight:600;text-decoration:underline;text-decoration-color:var(--accent);text-decoration-thickness:2px;text-underline-offset:7px}
@@ -65,7 +79,6 @@ textarea,textarea:focus-visible{font:inherit;color:inherit;width:100%;background
 .scan p{max-width:24ch}
 .qr{background:#fff;padding:12px;margin-left:-12px;line-height:0;flex:none}
 .qr svg{width:148px;height:148px}
-.invite .low{margin-top:auto}
 .low{font-size:14px}
 .low button,.low a{font-weight:400!important;text-decoration:underline!important;text-decoration-thickness:1px!important;text-underline-offset:5px!important}
 
@@ -90,14 +103,27 @@ dd{color:var(--muted);max-width:60ch}
 .apps li a{flex:1;text-decoration:none}
 .apps li a:hover span:last-child{text-decoration:underline;text-underline-offset:5px}
 footer{color:var(--muted);font-size:14px}
+@media (min-width:821px){#showShort{display:none}}
 @media (max-width:820px){
-  .split{grid-template-columns:1fr;min-height:0}
-  .split>section{padding-block:32px}
-  .send{min-height:380px}
-  .motif{width:320px;height:320px;right:-50px;bottom:-30px}
-  .recv{grid-template-columns:1fr;padding-block:40px}
-  header .wide{display:none}
-  .sentence{font-size:32px;min-height:0}
+  header{min-height:64px}
+  .split{display:block;min-height:0}
+  .split>section{padding:24px var(--pad)}
+  .send{height:calc(100vh - 64px);height:calc(100dvh - 64px);min-height:420px;padding-bottom:0!important}
+  .send .files{max-height:172px;overflow:auto;flex:none}
+  .motif{width:320px;height:320px;right:-50px;bottom:60px}
+  .strip{margin:0 calc(var(--pad)*-1);padding:16px var(--pad);background:var(--bg);color:var(--text);display:flex;align-items:center;gap:16px}
+  .strip>div{flex:1;min-width:0}
+  .strip .info{color:var(--muted)}
+  .strip .short{display:block;font-size:20px;font-weight:600;line-height:1.25;text-wrap:balance}
+  .strip .main{display:block;background:var(--text);color:var(--bg)}
+  .strip .short[hidden]{display:none}
+  .invite{display:none!important}
+  .inviting .invite{display:flex!important;position:fixed;inset:0;z-index:2;background:var(--bg);overflow:auto}
+  .inviting{overflow:hidden}
+  .invite .top{justify-content:flex-start;gap:4px}
+  .invite .top .tool{display:grid;margin-left:-14px;margin-right:0}
+  .sentence{font-size:32px}
+  #redeem{margin-top:16px}
   .facts,.apps{padding-block:56px}
   .facts dl>div{grid-template-columns:1fr}
 }
