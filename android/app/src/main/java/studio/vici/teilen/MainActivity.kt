@@ -488,7 +488,7 @@ class MainActivity : Activity() {
     private fun settingsView(): View {
         val (root, col) = Ui.page(this)
         col.add(Ui.bar(this, "Einstellungen") { go(Screen.HOME) })
-        fun title(t: String) = col.add(Ui.text(this, t, 16, bold = true).apply { setTextColor(Ui.palette(context).accent) }, 32)
+        fun title(t: String) = col.add(Ui.text(this, t, 16, bold = true).apply { setTextColor(Ui.palette(context).accent); setPadding(0, 0, 0, Ui.dp(context, 8)) }, 32)
         fun flag(label: String, key: String, def: Boolean) = col.add(toggle(label, Store.flag(this, key, def)) { Store.setFlag(this, key, it) })
         fun home(run: () -> Unit) { run(); go(Screen.HOME) }
 

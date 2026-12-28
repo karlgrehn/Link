@@ -215,7 +215,7 @@ object Ui {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, size.toFloat())
             setTextColor(if (muted) p.muted else p.text)
             typeface = if (mono) monoFont(c) else if (bold) semiboldFont(c) else regularFont(c)
-            setLineSpacing(0f, 1.2f)
+            setLineSpacing(0f, if (size >= 20) 0.95f else 1.2f) // Familjen Grotesk ist schon weit
             includeFontPadding = false
         }
     }
@@ -315,7 +315,7 @@ object Ui {
             addView(col, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         val m = dp(a, 24)
-        insets(sv) { l, t, r, b -> col.setPadding(m + l, t + dp(a, 16), m + r, b + dp(a, 32)) }
+        insets(sv) { l, t, r, b -> sv.setPadding(0, t, 0, 0); col.setPadding(m + l, dp(a, 16), m + r, b + dp(a, 32)) }
         return Pair(sv, col)
     }
 
