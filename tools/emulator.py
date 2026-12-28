@@ -40,7 +40,7 @@ adb('install', '-r', 'android/app/build/outputs/apk/release/app-release.apk')
 SATZ = r'^(Der|Die|Das|The) [A-ZÄÖÜa-zäöüß]+( [A-Za-zÄÖÜäöüß]+){3,5}$'
 def satz(): return label(find(SATZ, exact=False))  # steht unten auf der Startseite und groß unter Verbinden
 def home():
-    if not any(label(n) == 'Einstellungen' and n.get('class', '').endswith('ImageView') for n in nodes()): tap('Zurück')
+    if not any(label(n) == 'Einstellungen' and n.get('class', '').endswith('ImageView') for n in nodes()): sh('input keyevent 4'); time.sleep(1)  # auch wenn der Pfeil weggeblättert ist
 def unten(t, **k):  # nach unten blättern, bis der Text zu sehen ist
     for _ in range(8):
         for n in nodes():
