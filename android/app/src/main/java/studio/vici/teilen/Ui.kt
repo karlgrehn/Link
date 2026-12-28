@@ -84,7 +84,7 @@ object Ui {
         }
     }
 
-    /** Das Logo-Drachenviereck groß und angeschnitten auf der Farbfläche, wie auf der Webseite. */
+    /** Das Logo groß und angeschnitten auf der Farbfläche, wie auf der Webseite. */
     class FieldDrawable(private val c: Context) : Drawable() {
         private val p = palette(c)
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = p.deep }
@@ -92,14 +92,18 @@ object Ui {
             cv.save(); cv.clipRect(bounds); cv.drawColor(p.field)
             val s = dp(c, 300).toFloat() / 100f
             cv.translate(bounds.right - 84 * s, bounds.bottom - 92 * s)
-            cv.drawPath(kite(s), paint)
+            cv.drawPath(sign(s), paint)
             cv.restore()
         }
         override fun setAlpha(a: Int) {}
         override fun setColorFilter(f: ColorFilter?) {}
         @Deprecated("Deprecated in Java") override fun getOpacity() = PixelFormat.OPAQUE
     }
-    private fun kite(s: Float) = Path().apply { moveTo(50 * s, 5 * s); lineTo(89 * s, 72 * s); lineTo(50 * s, 95 * s); lineTo(11 * s, 72 * s); close() }
+    /** Das Zeichen: zwei gleiche Hälften, eine zeigt hin, eine zurück. Gleiche Punkte wie in web/link.html. */
+    private fun sign(s: Float) = Path().apply {
+        moveTo(46 * s, 5 * s); lineTo(46 * s, 87 * s); lineTo(12 * s, 68 * s); close()
+        moveTo(54 * s, 95 * s); lineTo(54 * s, 13 * s); lineTo(88 * s, 32 * s); close()
+    }
 
     private fun ripple(c: Context, color: Int, bg: Drawable?, round: Int): RippleDrawable {
         val mask = GradientDrawable().apply { cornerRadius = dp(c, round).toFloat(); setColor(-1) }

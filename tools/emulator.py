@@ -34,20 +34,17 @@ def start(): sh(f'am start -W -n {APP}/studio.vici.teilen.MainActivity'); time.s
 
 adb('install', '-r', 'android/app/build/outputs/apk/release/app-release.apk')
 SATZ = r'^(Der|Die|Das|The) [A-ZÄÖÜa-zäöüß]+( [A-Za-zÄÖÜäöüß]+){3,5}$'
-def satz():  # steht unter der Farbfläche, je nach Inhalt erst nach dem Blättern
-    for _ in range(6):
-        for n in nodes():
-            if re.search(SATZ, label(n)): return label(n)
-        sh('input swipe 540 1500 540 900 300'); time.sleep(1)
-    return label(find(SATZ, exact=False))
-def oben():
-    for _ in range(4): sh('input swipe 540 700 540 2100 150')
+def satz(): return label(find(SATZ, exact=False))  # steht unten auf der Startseite und groß unter Verbinden
+def home():
+    if not any(label(n) == 'Einstellungen' and n.get('class', '').endswith('ImageView') for n in nodes()): tap('Zurück')
 def unten(t, **k):  # nach unten blättern, bis der Text zu sehen ist
     for _ in range(8):
         for n in nodes():
             if label(n) == t and int(re.findall(r'\d+', n.get('bounds'))[1]) < 2150: return n
         sh('input swipe 540 1500 540 700 300'); time.sleep(1)
     return find(t, **k)
+def knopf():  # „Verbinden“ steht auch als Titel oben, gemeint ist der unterste
+    press([n for n in nodes() if label(n) == 'Verbinden'][-1])
 NETZ = 'for i in 1 2 3; do nc -z -w 4 vici-studios.vercel.app 443 && echo an || echo aus; done; dumpsys connectivity | grep -m1 "Active default"; ip route | head -3'
 def netz(): return ' '.join(sh(NETZ).split())
 # Direkt nach dem Start hat der Emulator auf den GitHub-Rechnern oft noch kein Netz.
@@ -62,8 +59,8 @@ print('Netz:', netz())
 sh('settings put global hide_error_dialogs 1')  # Fenster fremder Apps würden Eingaben abfangen
 print('Zeitzone:', sh('getprop persist.sys.timezone').strip())
 start(); find('Ohne Konto nutzen'); shot('1-start')
-tap('Ohne Konto nutzen'); find('Dateien wählen'); find('Bis jetzt ist nur dieses Gerät verbunden.'); shot('2-sitzung')
-phrase = satz(); oben(); print('Satz sofort da:', phrase); assert re.match('D(er|ie|as) ', phrase), 'nicht deutsch'
+tap('Ohne Konto nutzen'); find('Datei'); find('Nur dieses Gerät'); shot('2-start')
+phrase = satz(); print('Satz sofort da:', phrase); assert re.match('D(er|ie|as) ', phrase), 'nicht deutsch'
 # Das Web kommt dazu, bevor etwas eingegeben ist, und tippt live mit
 web = subprocess.Popen(['node', 'tools/live.mjs', 'live', phrase], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
 def webline():
@@ -71,41 +68,45 @@ def webline():
     if x not in ('da', 'ok'): shot('fehler'); print('Web meldet:', x, '| Handy zeigt:', [label(n) for n in nodes() if label(n)][:9], 'Netz:', netz())
     return x
 def webdo(x): web.stdin.write(x + '\n'); web.stdin.flush()
+tap('Verbinden'); assert satz() == phrase; shot('4-verbinden'); home()
 assert webline() == 'da'
 find('2 Geräte verbunden', exact=False)
-tap('Text eintippen oder Dateien wählen'); sh("input text 'Hallo%svom%sHandy'"); sh('input keyevent 4')
+tap('Hier tippen. Alle sehen es sofort.'); sh("input text 'Hallo%svom%sHandy'"); sh('input keyevent 4')
 webdo('warte Hallo vom Handy'); assert webline() == 'ok'; print('Handy -> Web live')
 webdo('vorn Web: '); find('Web: Hallo vom Handy'); print('Web -> Handy live')
 webdo('datei'); assert webline() == 'ok'; find('Test-Datei.bin'); shot('3-gemeinsam')
-sh('cmd uimode night yes'); time.sleep(3); find('Web: Hallo vom Handy'); shot('4-dunkel')  # übersteht den Neustart der Seite
+sh('cmd uimode night yes'); time.sleep(3); find('Web: Hallo vom Handy'); shot('8-dunkel')  # übersteht den Neustart der Seite
 sh('cmd uimode night no'); time.sleep(3)
 tap('Laden'); find('Öffnen'); assert 'Test-Datei' in sh('ls /sdcard/Download')
 got = adb('exec-out', 'cat', '/sdcard/Download/Test-Datei.bin'); assert got == bytes((i * 31) % 256 for i in range(1500000)), len(got)
 # App beenden und wieder öffnen: dieselbe Sitzung
 sh(f'am force-stop {APP}'); webdo('vorn Neu ')
-start(); find('Neu Web: Hallo vom Handy'); assert satz() == phrase; print('Sitzung bleibt'); oben()
-press(unten('Englisch')); time.sleep(2); en = satz(); print('Englisch:', en); assert en.startswith('The '); shot('5-satz-und-code')
-press(unten('Deutsch')); time.sleep(1); assert satz() == phrase
+start(); find('Neu Web: Hallo vom Handy'); assert satz() == phrase; print('Sitzung bleibt')
+tap('Einstellungen'); find('Startseite'); tap('Sprache des Satzes'); find('Englisch'); shot('6-einstellungen'); tap('Zurück'); time.sleep(2)
+en = satz(); print('Englisch:', en); assert en.startswith('The ')
+tap('Einstellungen'); tap('Sprache des Satzes'); find('Deutsch')
+# Startseite anpassen: Knopf ausblenden und wieder zeigen
+tap('Einfügen und Kopieren'); tap('Zurück'); find('Datei'); assert not any(label(n) == 'Kopieren' for n in nodes()), 'Kopieren noch da'
+tap('Einstellungen'); tap('Einfügen und Kopieren'); tap('Zurück'); find('Kopieren'); assert satz() == phrase; print('Einstellungen wirken')
 # Teilen-Menü: fragt bei laufender Sitzung nach dem Ziel
 uri = re.search(r'_id=(\d+)', sh('content query --uri content://media/external/downloads --projection _id')).group(1)
 sh(f'am start -a android.intent.action.SEND -t application/octet-stream --eu android.intent.extra.STREAM content://media/external/downloads/{uri} --grant-read-uri-permission -n {APP}/studio.vici.teilen.ShareActivity')
-find('In die laufende Sitzung'); shot('6-teilen-menue'); tap('In die laufende Sitzung')
+find('In die laufende Sitzung'); shot('7-teilen-menue'); tap('In die laufende Sitzung')
 webdo('dateien 2'); assert webline() == 'ok'; print('Teilen-Menü -> Web live')
 webdo('ende'); web.wait(10)
 # Dem Web beitreten, mit den Wörtern
 other = subprocess.Popen(['node', 'tools/live.mjs', 'neu', 'Vom Web ans Handy'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
 w = other.stdout.readline().strip(); print('Satz vom Web:', w)
 fold = w.lower().translate(str.maketrans({'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss'}))
-press(unten('Hier den Satz eintippen')); sh("input text '%s'" % fold.replace(' ', '%s')); sh('input keyevent 4'); time.sleep(1)
-unten('Der Satz passt.'); shot('7-woerter'); press(unten('Verbinden')); find('Vom Web ans Handy'); print('Handy tritt bei')
-press(unten('Zur vorigen Sitzung')); find('Neu Web: Hallo vom Handy')
+tap('Verbinden'); press(unten('Hier eintippen')); sh("input text '%s'" % fold.replace(' ', '%s')); sh('input keyevent 4'); time.sleep(1)
+unten('Der Satz passt.'); shot('5-satz-eintippen'); knopf(); find('Vom Web ans Handy'); print('Handy tritt bei')
+tap('Einstellungen'); press(unten('Zur vorigen Sitzung')); find('Neu Web: Hallo vom Handy')
 other.stdin.write('ende\n'); other.stdin.flush(); other.wait(10)
 # Alte Links einzelner Sendungen
-url = node('send', 'Alter Link'); press(unten('Hier den Satz eintippen')); sh("input text '%s'" % url); sh('input keyevent 4'); time.sleep(1)
-press(unten('Verbinden')); find('Alter Link'); shot('8-einzelne-sendung'); tap('Zurück')
-oben()
-start(); tap('Einstellungen'); find('Update'); unten('Version ' + re.search(r'versionName=(\S+)', sh(f'dumpsys package {APP}')).group(1)); shot('9-einstellungen')
-sh('cmd uimode night yes'); time.sleep(2); start(); time.sleep(2); shot('9-dunkel')
+url = node('send', 'Alter Link'); tap('Verbinden'); press(unten('Hier eintippen')); sh("input text '%s'" % url); sh('input keyevent 4'); time.sleep(1)
+knopf(); find('Alter Link'); shot('9-einzelne-sendung'); tap('Zurück')
+start(); home(); tap('Einstellungen'); find('Startseite'); unten('Version ' + re.search(r'versionName=(\S+)', sh(f'dumpsys package {APP}')).group(1)); shot('6-einstellungen-unten'); home()
+sh('cmd uimode night yes'); time.sleep(2); start(); time.sleep(2); shot('8-dunkel')
 sh('settings put system accelerometer_rotation 0; settings put system user_rotation 0')
 crash = sh('logcat -d -s AndroidRuntime:E | grep -c vici'); print('Abstürze:', crash.strip()); assert crash.strip() in ('', '0')
 print('ALLES OK')
