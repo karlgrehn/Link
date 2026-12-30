@@ -1,5 +1,6 @@
-/* Dashboard. Jeder Abschnitt trägt die Farben seiner App, Schrift und Formen sind überall gleich. */
-#dash{--ink:#0f0e0d;--glut:#ff6b3d;--nacht:#0f1214;--sand:#f2e6d1;--sand2:#e2d4b8;--px:max(20px,5vw);font-variant-numeric:tabular-nums}
+/* Dashboard. Hell oder dunkel wie das Gerät, nie gemischt: Flächen und Schrift kommen nur aus den Variablen, dieselben Töne wie in Heart Beat. Orange gilt in beiden. */
+#dash{--ink:#0f0e0d;--or:#e8591a;--sand:#f2e6d1;--grund:#f1e7d3;--grund2:#e9ddc6;--karte:#e2d5bb;--schrift:#1c1b19;--linie:#cdbe9f;--matt:#e6bd9f;--ak:#b93f10;color-scheme:light;--px:max(20px,5vw);font-variant-numeric:tabular-nums}
+@media(prefers-color-scheme:dark){#dash{--grund:#171614;--grund2:#1e1c19;--karte:#2a2824;--schrift:#f1e7d3;--linie:#45413a;--matt:#6b3a22;--ak:#f07a42;color-scheme:dark}}
 #dash [hidden]{display:none!important}
 #dash button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
 #dash h1,#dash h2,#dash h3{letter-spacing:-.01em;margin:0}
@@ -55,32 +56,31 @@
 #dash .uhr span{width:0;display:flex;justify-content:center;white-space:nowrap}#dash .uhr span:first-child{justify-content:flex-start}#dash .uhr span:last-child{justify-content:flex-end}
 
 /* Silence */
-#dash .sil{background:var(--nacht);color:#f2f0eb}
+#dash .sil{background:var(--grund2);color:var(--schrift)}
 #dash .zwei{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:48px 72px;margin-top:32px}
 #dash .saeulen{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));height:264px;margin-top:32px}
 #dash .saeulen button{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:8px;font-size:13px}
-#dash .saeulen em{font-style:normal;color:#a9a69e}
-#dash .saeulen u{display:block;width:26px;height:var(--h);min-height:26px;border-radius:13px;background:#f2f0eb}
+#dash .saeulen em{font-style:normal;opacity:.75}
+#dash .saeulen u{display:block;width:26px;height:var(--h);min-height:26px;border-radius:13px;background:var(--matt)}
 #dash .saeulen u.nix{opacity:.25}
-#dash .saeulen button:hover u{background:#ffc2a8}
-#dash .saeulen [aria-pressed=true] u{background:var(--glut)}
-#dash .saeulen [aria-pressed=true] em{color:#f2f0eb}
+#dash .saeulen button:hover u{background:var(--ak)}
+#dash .saeulen [aria-pressed=true] u{background:var(--or)}
+#dash .saeulen [aria-pressed=true] em{opacity:1;font-weight:600}
 #dash dl{display:block}
-#dash dl div{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:13px 0;border-bottom:1px solid #ffffff24}
+#dash dl div{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:13px 0;border-bottom:1px solid var(--linie)}
 #dash dd{font-size:20px;font-weight:600;white-space:nowrap}
 #dash .rang{margin-top:32px}
 #dash .rang li{display:grid;grid-template-columns:24px 84px minmax(0,1fr) 56px;align-items:center;gap:8px;min-height:36px;font-size:15px}
-#dash .rang u{height:10px;width:var(--w);background:#f2f0eb66}
-#dash .rang .ich{font-weight:600}#dash .rang .ich u{background:var(--glut)}
+#dash .rang u{height:10px;width:var(--w);background:var(--matt)}
+#dash .rang .ich{font-weight:600}#dash .rang .ich u{background:var(--or)}
 #dash .rang b{text-align:right;font-weight:inherit}
 
 /* Heart Beat: Kacheln wie in der App */
-#dash .heart{background:var(--sand);color:#1c1b19;padding:0}
+#dash .heart{background:var(--grund);color:var(--schrift);padding:0}
 #dash .heart .titel{padding:56px var(--px) 28px}
 #dash .kacheln{display:grid;grid-template-columns:1.5fr 1fr 1fr 1fr;gap:2px}
-#dash .kacheln>div{overflow:hidden;padding:24px 24px 20px;background:var(--sand2);display:flex;flex-direction:column;min-height:206px}
-#dash .kacheln>.dk{--li:var(--glut);background:#1c1b19;color:var(--sand)}
-#dash .kacheln>.schritte{grid-row:span 2;background:#e85a1a;color:var(--ink);padding:28px 32px 32px var(--px)}
+#dash .kacheln>div{overflow:hidden;padding:24px 24px 20px;background:var(--karte);display:flex;flex-direction:column;min-height:206px}
+#dash .kacheln>.schritte{grid-row:span 2;background:var(--or);color:var(--ink);padding:28px 32px 32px var(--px)}
 #dash .schritte .fig{font-size:clamp(56px,7vw,96px);margin:12px 0}
 #dash .stufen{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;margin:auto 0 16px;padding-top:32px}
 #dash .stufen i{height:22px;background:#0f0e0d2e}#dash .stufen i.an{background:var(--ink)}
@@ -89,58 +89,76 @@
 #dash .kacheln.k2{grid-template-columns:1.5fr 1fr}#dash .kacheln.k3{grid-template-columns:1.5fr 1fr 1fr}#dash .kacheln.k1{grid-template-columns:1fr}
 #dash .kacheln b{font-size:26px;font-weight:600;line-height:1.2}
 #dash .kacheln svg{width:100%;height:72px;margin-top:auto;overflow:visible}
-#dash .kacheln path{fill:none;stroke:var(--li,#b93f10);stroke-width:2;vector-effect:non-scaling-stroke}
-#dash .kacheln circle{fill:var(--li,#b93f10)}
+#dash .kacheln path{fill:none;stroke:var(--ak);stroke-width:2;vector-effect:non-scaling-stroke}
+#dash .kacheln circle{fill:var(--ak)}
 #dash .tagz{display:grid;grid-template-columns:repeat(7,1fr);font-size:13px;text-align:center;opacity:.75;margin:6px -7% 0}
 
 /* Vergleich */
-#dash .verg{background:var(--acc);color:var(--ink)}
+#dash .verg{background:var(--grund2);color:var(--schrift)}
 #dash .vkopf{display:flex;justify-content:space-between;align-items:flex-start;gap:24px 48px;flex-wrap:wrap}
 #dash .satz{font-size:clamp(22px,2.5vw,32px);line-height:1.25;max-width:30ch;letter-spacing:-.01em}
 #dash .wahl{display:flex;flex-wrap:wrap;gap:4px}
 #dash .wahl button{min-height:44px;padding:0 16px;border-radius:12px}
-#dash .wahl button:hover{background:#0f0e0d1a}
-#dash .wahl [aria-pressed=true]{background:var(--ink);color:var(--acc)}
+#dash .wahl button:hover{background:var(--karte)}
+#dash .wahl [aria-pressed=true]{background:var(--or);color:var(--ink)}
 #dash .spiegel{display:grid;grid-template-columns:repeat(30,minmax(0,1fr));margin-top:12px}
 #dash .spiegel button{display:grid;grid-template-rows:120px 120px;gap:2px;padding:0 1px}
-#dash .spiegel u{display:block;background:var(--ink);height:var(--h);align-self:end}
-#dash .spiegel u+u{align-self:start;background:var(--sand)}
-#dash .spiegel button:hover u,#dash .spiegel button:focus-visible u{outline:2px solid var(--ink)}
+#dash .spiegel u{display:block;background:var(--or);height:var(--h);align-self:end}
+#dash .spiegel u+u{align-self:start;background:var(--matt)}
+#dash .spiegel button:hover u,#dash .spiegel button:focus-visible u{outline:2px solid var(--schrift)}
 #dash .ach{display:flex;justify-content:space-between;gap:16px;margin-top:28px;font-size:14px}
 #dash .ach+.spiegel+.ach{margin-top:12px}
 
+/* Lebensstil: Pulsring wie in Heart Beat */
+#dash .leb{background:var(--grund);color:var(--schrift)}
+#dash .lzwei{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:40px 80px;margin-top:16px;align-items:start}
+#dash .orb{position:relative;max-width:520px;margin:0 auto;aspect-ratio:1}
+#dash .orb canvas{display:block;width:100%;height:100%}
+#dash .orb>div{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center}
+#dash .orb .fig{font-size:clamp(56px,7vw,92px)}
+#dash .orb b{font-weight:600;color:var(--ak)}
+#dash .stand>div:first-child{display:flex;justify-content:space-between;align-items:baseline}
+#dash .stand>div:first-child b{font-size:20px;font-weight:600}
+#dash .stand p{margin-top:16px;max-width:none}
+#dash .seg{display:grid;grid-template-columns:repeat(10,1fr);gap:3px;height:16px;margin-top:10px}
+#dash .seg i{background:linear-gradient(var(--or),var(--or)) 0/var(--w) 100% no-repeat var(--linie)}
+#dash .teile li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 16px;padding:14px 0}
+#dash .teile b{font-weight:600}#dash .teile .leise{grid-column:1/-1}
+#dash .teile .seg{grid-column:1/-1;height:8px;margin:8px 0 4px}
+#dash .fuss{margin-top:32px;max-width:80ch}
+
 /* Gesundheit */
-#dash .ges{background:var(--cream);color:#171513}
+#dash .ges{background:var(--grund);color:var(--schrift)}
 #dash .wovon{margin-top:6px}
-#dash .werte{display:grid;grid-template-columns:1fr 1fr;margin-top:32px;border-top:1px solid #171513;border-bottom:1px solid #171513}
+#dash .werte{display:grid;grid-template-columns:1fr 1fr;margin-top:32px;border-top:1px solid var(--linie);border-bottom:1px solid var(--linie)}
 #dash .wert{padding:24px 48px 32px 0;display:flex;flex-direction:column}
-#dash .wert+.wert{border-left:1px solid #171513;padding:24px 0 32px 48px}
+#dash .wert+.wert{border-left:1px solid var(--linie);padding:24px 0 32px 48px}
 #dash .wert .fig{font-size:clamp(72px,10vw,136px);margin:12px 0 8px}
 #dash .wert .fig i{font-size:16px;letter-spacing:0;margin-left:12px}
 #dash .wert ul{margin-top:28px}
 #dash .wert li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;margin-top:18px}
 #dash .wert li span:nth-child(2){font-weight:600}
-#dash .wert u{grid-column:1/-1;height:14px;background:linear-gradient(var(--ton),var(--ton)) 0/var(--w) 100% no-repeat #1715131f}
-#dash .wert{--ton:#e85a1a}#dash .wert+.wert{--ton:#171513}
-#dash .wert u.nix{background:none;border:1px dashed #17151380}
+#dash .wert u{grid-column:1/-1;height:14px;background:linear-gradient(var(--ton),var(--ton)) 0/var(--w) 100% no-repeat var(--linie)}
+#dash .wert{--ton:var(--or)}
+#dash .wert u.nix{background:none;border:1px dashed var(--linie)}
 #dash .wert .tipp{margin-top:28px;font-size:20px;line-height:1.35;max-width:32ch}
 #dash details{margin-top:12px}
 #dash summary{min-height:48px;display:inline-flex;align-items:center;cursor:pointer;text-decoration:underline;text-underline-offset:5px}
 #dash .regeln{max-width:68ch;padding:8px 0 4px}#dash .regeln p{max-width:none}#dash .regeln p+p{margin-top:14px}
 
 /* Noch offen: Zeilen wie auf der Startseite */
-#dash .offen{background:var(--cream);color:#171513}
-#dash .offen ul{border-top:1px solid #171513;margin-top:24px}
-#dash .offen a{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto;gap:8px 32px;align-items:baseline;padding:24px 0;border-bottom:1px solid #171513;text-decoration:none}
+#dash .offen{background:var(--grund2);color:var(--schrift)}
+#dash .offen ul{border-top:1px solid var(--linie);margin-top:24px}
+#dash .offen a{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto;gap:8px 32px;align-items:baseline;padding:24px 0;border-bottom:1px solid var(--linie);text-decoration:none}
 #dash .offen a b{font-size:28px;font-weight:600;line-height:1.1}
-#dash .offen a:hover,#dash .offen a:focus-visible{background:var(--ink);color:var(--cream);outline:0;box-shadow:-5vw 0 0 var(--ink),5vw 0 0 var(--ink)}
+#dash .offen a:hover,#dash .offen a:focus-visible{background:var(--karte);outline:0;box-shadow:-5vw 0 0 var(--karte),5vw 0 0 var(--karte)}
 
 /* Konto */
-#dash .konto{background:#2b2a28;color:#e9e3da}
+#dash .konto{background:var(--grund);color:var(--schrift)}
 #dash .konto dl{max-width:640px;margin-top:20px}
 #dash .konto dd{font-size:16px;font-weight:400;overflow:hidden;text-overflow:ellipsis}
 #dash .spr{display:flex;flex-wrap:wrap;gap:4px 24px;align-items:center;margin-top:20px}
-#dash .spr select{font:inherit;font-weight:600;color:inherit;background:#2b2a28;border:0;border-bottom:1px solid currentColor;border-radius:0;min-height:48px;padding:0 8px 0 0;cursor:pointer}
+#dash .spr select{font:inherit;font-weight:600;color:inherit;background:var(--grund);border:0;border-bottom:1px solid currentColor;border-radius:0;min-height:48px;padding:0 8px 0 0;cursor:pointer}
 #dash .taten{display:flex;flex-wrap:wrap;gap:4px 28px;margin-top:20px}
 #dash .taten button,#dash .taten label{min-height:48px;display:inline-flex;align-items:center;text-decoration:underline;text-underline-offset:5px;cursor:pointer}
 
@@ -149,9 +167,7 @@
  #dash .leiste nav{display:none}
  #dash .kacheln,#dash .kacheln.k3{grid-template-columns:1fr 1fr}#dash .kacheln.k2,#dash .kacheln.k1{grid-template-columns:minmax(0,1fr)}
  #dash .kacheln>.schritte,#dash .kacheln.wenig>div:last-child:nth-child(even){grid-column:1/-1;grid-row:auto}
- #dash .kacheln>div:nth-child(4){background:#1c1b19;color:var(--sand);--li:var(--glut)}
- #dash .kacheln>div:nth-child(5){background:var(--sand2);color:#1c1b19;--li:#b93f10}
- #dash .zwei{grid-template-columns:minmax(0,1fr)}
+ #dash .zwei,#dash .lzwei{grid-template-columns:minmax(0,1fr)}
 }
 @media(max-width:760px){
  #dash section{padding:52px var(--px)}
@@ -167,6 +183,6 @@
  #dash .kacheln>div{padding:20px 20px 16px;min-height:184px}
  #dash .werte{grid-template-columns:minmax(0,1fr)}
  #dash .wert,#dash .wert+.wert{padding:20px 0 28px;border-left:0}
- #dash .wert+.wert{border-top:1px solid #171513}
+ #dash .wert+.wert{border-top:1px solid var(--linie)}
  #dash .offen a{grid-template-columns:minmax(0,1fr)}
 }

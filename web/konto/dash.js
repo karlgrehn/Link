@@ -4,7 +4,8 @@
    tage ist optional: bis zu 30 Einträge, ältester zuerst. Jedes Feld darf fehlen.
    {tag:'2026-12-23', scr, lock, att, schritte, ziel, kcal, schlaf:[von,bis], puls, ruhe, hrv, kg,
     sperren:[[von,bis,name]], sport:[[von,bis,name]]}
-   Silence schickt scr, lock, att, sperren. Heart Beat schickt schritte, ziel, kcal, sport.
+   Silence schickt scr, lock, att, sperren. Heart Beat schickt schritte, ziel, kcal, sport
+   und, wenn eingeschaltet, leben: {punkte, alter, jahre, schritte, puls, tipp, teile:[[name,text,punkte,jahre]]} oder {aus:true}.
    Zeiten in Minuten ab Mitternacht, scr und lock in Minuten. */
 const Dash=(()=>{
 const $=s=>document.querySelector('#dash '+s);
@@ -20,7 +21,7 @@ const WT=['So','Mo','Di','Mi','Do','Fr','Sa'];
 const mittel=a=>{a=a.filter(x=>x!=null);return a.length?a.reduce((x,y)=>x+y,0)/a.length:null};
 const APPS={
  silence:['Silence','Bildschirmzeit, Sperren, abgefangene Öffnungen und dein Rang.','/silence'],
- heart:['Heart Beat','Schritte, Sport und aktive Kalorien. Einschalten in der App unter Einstellungen, vici-Konto.','/heartbeat']};
+ heart:['Heart Beat','Schritte, Sport und deine Lebensstil-Übersicht. Einschalten in der App unter Einstellungen, vici-Konto.','/heartbeat']};
 const MASSE={
  schlaf:['Schlaf',schlafMin,dauer,'geschlafen',['länger','kürzer']],
  schritte:['Schritte',t=>t.schritte,v=>nf.format(Math.round(v)),'gemacht',['mehr','weniger']],
@@ -140,14 +141,40 @@ function gesundheit(){
   wert('Körper',g.koerper,v.koerper,[zs,zeile('Sport in 7 Tagen',dauer(g.sp||0)+' von '+dauer(SPORT),g.sp==null?null:anteil(g.sp/SPORT))],fehlt.filter(x=>x.includes('Heart')),fs+fp<1?'Mehr Punkte gibt es hier nicht. Halte das.':fs>=fp?schritte:'Am meisten bringen dir gerade '+dauer(Math.ceil(SPORT-g.sp))+' mehr Sport in der Woche.'),
   wert('Psyche, grob geschätzt',g.psyche,v.psyche,[zeile('Bildschirmzeit am Tag',dauer(g.scr||0)+', Ziel '+dauer(ZEIT[0]),g.pz==null?null:g.pz/50),zs.cloneNode(true)],fehlt,mz+ms<1?'Mehr Punkte gibt es hier nicht. Halte das.':mz>=ms?'Am meisten bringen dir gerade '+dauer(Math.ceil((g.scr-ZEIT[0])/5)*5)+' weniger Handy am Tag.':schritte))}
 
+// Lebensstil aus Heart Beat: fertig gerechnet in der App, aus Heart Beat und Silence. Hier nur gezeichnet, gleicher Pulsring wie dort:
+// so viele Wellen wie der Ruhepuls Schläge hat, immer Orange, die Mitte in der Farbe der Seite.
+const misch=(a,b,t)=>a.map((x,i)=>Math.round(x+(b[i]-x)*t)),rgb=(c,a=1)=>'rgba('+c+','+a+')',dunkel=matchMedia('(prefers-color-scheme:dark)');
+function ring(cv,l){const c=cv.getContext('2d'),OR=[232,89,26],ruhig=matchMedia('(prefers-reduced-motion:reduce)').matches,wl=Number.isFinite(l.puls)?Math.max(0,Math.min(200,Math.round(l.puls))):0;
+ let s=7;const zu=()=>(s=s*16807%2147483647)/2147483647,pk=[];
+ for(let i=0,n=Math.min(250,Math.round((l.schritte||0)/100));i<n;i++){let w,q;do{w=zu()*6.2832;q=Math.sqrt(.2+.68*zu())}while(Math.abs(q*Math.cos(w))<.74&&q*Math.sin(w)>-.46&&q*Math.sin(w)<.58);pk.push([w,q,zu(),.45+.5*zu()])}
+ const mal=z=>{const b=cv.clientWidth,d=Math.min(2,devicePixelRatio||1);if(!b)return;if(cv.width!==Math.round(b*d))cv.width=cv.height=Math.round(b*d);c.setTransform(d,0,0,d,0,0);c.clearRect(0,0,b,b);const m=b/2,r=b*.4,nacht=dunkel.matches,GR=nacht?[23,22,20]:[241,231,211];
+  const um=(r,dreh)=>{const n=Math.max(120,wl*10);c.beginPath();for(let i=0;i<=n;i++){const w=i*2*Math.PI/n,q=r*(1+(wl?.017*Math.cos(wl*w):0));c.lineTo(m+q*Math.cos(w+dreh),m+q*Math.sin(w+dreh))}c.closePath()};
+  let g=c.createRadialGradient(m,m,0,m,m,r*1.24);g.addColorStop(0,rgb(OR,.3));g.addColorStop(.78,rgb(OR,.3));g.addColorStop(1,rgb(OR,0));c.fillStyle=g;c.fillRect(0,0,b,b);
+  um(r,z*.03);g=c.createRadialGradient(m,m,0,m,m,r*1.02);for(const[p,x]of[[0,GR],[.5,GR],[.74,misch(GR,OR,nacht?.2:.22)],[1,misch(GR,OR,nacht?.72:.8)]])g.addColorStop(p,rgb(x));c.fillStyle=g;c.fill();
+  pk.forEach(([w,q,gr,a],i)=>{const v=w+.07*Math.sin(z*.4+i);c.fillStyle=rgb(nacht?[255,217,184]:[142,47,6],a);c.beginPath();c.arc(m+r*q*Math.cos(v),m+r*q*Math.sin(v),r*(.006+.009*gr),0,7);c.fill()});
+  for(let i=0;i<3;i++){um(r*(1-i*.035),z*.03*(i%2?-1:1));c.strokeStyle=i?rgb(OR,.55-i*.15):rgb(nacht?OR:[200,70,15]);c.lineWidth=r*(i?.008:.016);c.stroke()}};
+ mal(0);dunkel.addEventListener('change',()=>cv.isConnected&&mal(0));let an=false,t0=0;const lauf=t=>{if(!cv.isConnected||!an)return;if(t-t0>32){t0=t;mal(t/1000)}requestAnimationFrame(lauf)};
+ new IntersectionObserver(e=>{an=e[0].isIntersecting&&!ruhig;mal(0);if(an)requestAnimationFrame(lauf)}).observe(cv)}
+const segmente=p=>{const s=el('div','seg');s.setAttribute('aria-hidden','true');for(let i=0;i<10;i++){const x=el('i');x.style.setProperty('--w',Math.max(0,Math.min(1,p/10-i))*100+'%');s.append(x)}return s};
+const jahreText=d=>{d=Math.round(d*10)/10;return nf.format(Math.abs(d))+(Math.abs(d)===1?' Jahr':' Jahre')};
+function lebensstil(){const letzte=[...T].reverse().find(t=>t.leben),aus=!!(letzte&&letzte.leben.aus),l=wahl&&wahl.leben&&!wahl.leben.aus?wahl.leben:letzte&&letzte.leben;
+ const da=!aus&&l&&Number.isFinite(l.punkte);$('.leb').hidden=!da;if(aus||da)$('.ges').hidden=true;if(!da)return;
+ const alter=Number.isFinite(l.alter)&&Number.isFinite(l.jahre),d=alter?Math.round((l.alter-l.jahre)*10)/10:0,cv=el('canvas'),n=el('span','fig');cv.setAttribute('aria-hidden','true');
+ const mal=v=>n.textContent=alter?v.toLocaleString('de-DE',{minimumFractionDigits:1,maximumFractionDigits:1}):nf.format(Math.round(v)),ziel=alter?l.alter:l.punkte,start=alter?l.jahre:0;
+ if(!erst||matchMedia('(prefers-reduced-motion:reduce)').matches)mal(ziel);else{const t0=performance.now(),lauf=x=>{if(!n.isConnected)return;const t=Math.min(1,Math.max(0,(x-t0)/1400));mal(start+(ziel-start)*(1-(1-t)**3));if(t<1)requestAnimationFrame(lauf)};mal(start);requestAnimationFrame(lauf)}
+ const u=el('b','',alter?(d?jahreText(d)+(d<0?' jünger':' älter'):'so alt wie du'):'von 100 Punkten');
+ $('.orb').replaceChildren(cv,el('div','',n,el('span','',alter?'Puls-Alter':'Lebensstil'),u));ring(cv,l);
+ $('.stand').replaceChildren(el('div','',el('h3','','Lebensstil'),el('b','',Math.round(l.punkte)+' von 100')),segmente(l.punkte),el('p','',l.tipp||''));
+ $('.teile').replaceChildren(...(Array.isArray(l.teile)?l.teile:[]).filter(x=>Array.isArray(x)&&Number.isFinite(x[2])).map(([a,b,p,j])=>{const w=el('b','',alter?(j?(j<0?'−':'+')+jahreText(j):'neutral'):p+' Punkte');return el('li','',el('h3','',String(a)),w,el('span','leise',String(b)),segmente(p))}))}
+
 function rest(){
  const fehlt=[!app('silence')&&'silence',!hat('schritte')&&'heart'].filter(Boolean);
  $('.offen').hidden=!fehlt.length;$('.offen ul').replaceChildren(...fehlt.map(k=>{const[n,t,h]=APPS[k],a=el('a','',el('b','',n),el('span','',t),el('span','','Zur App'));a.href=h;return el('li','',a)}));
- $('.leiste nav').replaceChildren(...[['.ges','gesundheit','Gesundheit'],['.sil','silence','Silence'],['.heart','heart','Heart Beat'],['.konto','konto','Konto']].filter(x=>!$(x[0]).hidden).map(([s,i,n])=>{$(s).id='d-'+i;const a=el('a','',n);a.href='#d-'+i;return a}));
+ $('.leiste nav').replaceChildren(...[['.leb','lebensstil','Lebensstil'],['.ges','gesundheit','Gesundheit'],['.sil','silence','Silence'],['.heart','heart','Heart Beat'],['.konto','konto','Konto']].filter(x=>!$(x[0]).hidden).map(([s,i,n])=>{$(s).id='d-'+i;const a=el('a','',n);a.href='#d-'+i;return a}));
  $('.kdaten').replaceChildren(...[['E-Mail',K.email||'–'],['Dabei seit',K.since?new Date(K.since).toLocaleDateString('de-DE',{day:'numeric',month:'long',year:'numeric'}):'–'],['Tarif','Free']].map(([a,b])=>el('div','',el('dt','',a),el('dd','',b))));
 }
-function alles(){kopf();band();gesundheit();silence();heart();vergleich();rest()}
-function waehle(t){wahl=t;const von=document.activeElement,w=von&&von.closest('.woche,.saeulen'),i=w&&[...w.children].indexOf(von),s=w&&(w.matches('.woche')?'.woche':'.saeulen');kopf();band();silence();heart();if(s)$(s).children[i].focus({preventScroll:true})}
+function alles(){kopf();band();gesundheit();lebensstil();silence();heart();vergleich();rest()}
+function waehle(t){wahl=t;const von=document.activeElement,w=von&&von.closest('.woche,.saeulen'),i=w&&[...w.children].indexOf(von),s=w&&(w.matches('.woche')?'.woche':'.saeulen');kopf();band();lebensstil();silence();heart();if(s)$(s).children[i].focus({preventScroll:true})}
 const iso=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
 function luecken(tage){ // fehlende Tage leer auffüllen, damit Wochentage und Abstände stimmen
  if(!tage.length)return[];const m=Object.fromEntries(tage.map(t=>[t.tag,t])),e=datum(tage.at(-1)),a=datum(tage[0]),out=[],n=new Date();
