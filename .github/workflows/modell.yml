@@ -1,0 +1,26 @@
+name: Coach-Modell
+on: {push: {branches: [coach-modell]}}
+permissions: {contents: write}
+env:
+  SOLL: 614e2c3070599eb2cd78388ac08311e9e6483b02347e271be764ddda5ab55367
+jobs:
+  bauen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Modell bauen
+        run: |
+          set -e; mkdir -p m l; L=627e27c65c9c6aa9f737683cecba7d93dff4b99b
+          curl -sSfL -o m/g.gguf https://registry.ollama.ai/v2/library/gemma3/blobs/sha256:fd3984f001769c5c2dcdbd57efdd47d8f7c29b692d68533835c9b187486d2def & A=$!
+          pip -q install numpy gguf safetensors
+          curl -sSfL https://codeload.github.com/ggml-org/llama.cpp/tar.gz/$L | tar xz -C l --strip-components 1
+          cmake -S l -B b -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DGGML_AVX=OFF -DGGML_AVX2=OFF -DGGML_FMA=OFF -DGGML_F16C=OFF -DGGML_BMI2=OFF -DGGML_LLAMAFILE=OFF -DGGML_OPENMP=OFF -DCMAKE_C_FLAGS=-ffp-contract=off -DCMAKE_CXX_FLAGS=-ffp-contract=off -DLLAMA_CURL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_SERVER=OFF > /dev/null
+          cmake --build b -j4 --target llama-quantize > /dev/null; wait $A
+          echo "fd3984f001769c5c2dcdbd57efdd47d8f7c29b692d68533835c9b187486d2def  m/g.gguf" | sha256sum -c
+          python3 zusammenbau.py m/g.gguf zusatz.safetensors m/f.gguf
+          $(find b -name llama-quantize -type f) m/f.gguf vici-coach-1.gguf Q5_K_M 4 2>&1 | tail -1
+          echo "$SOLL  vici-coach-1.gguf" | sha256sum -c
+      - name: Veröffentlichen
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: gh release create coach-1 vici-coach-1.gguf NOTICE.txt GEMMA-TERMS.txt --target coach-modell --latest=false --title "vici Coach 1" --notes-file NOTICE.txt

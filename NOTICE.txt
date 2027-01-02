@@ -1,0 +1,4 @@
+Gemma is provided under and subject to the Gemma Terms of Use found at ai.google.dev/gemma/terms
+
+vici-coach-1.gguf is a modified version of Gemma 3 1B IT by Google: vici.studios trained it further for the coach in the apps Heart Beat and Silence, and quantized it (Q5_K_M).
+Use is also subject to the Gemma Prohibited Use Policy: ai.google.dev/gemma/prohibited_use_policy
